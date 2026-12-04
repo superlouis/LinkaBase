@@ -1,16 +1,22 @@
 """Additive note/child/task-target model. Does not move existing files."""
 import uuid
-from datetime import datetime
-from store import db,rows,ROOT,now
+from datetime import date, datetime
+from store import db,rows,ROOT,now,STATUSES
 from auth import require
 KINDS={'doc':'Wiki page','diagram':'Drawing'}
 def init_notes():
     with db() as c:
-        c.executescript('''CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,project TEXT NOT NULL,title TEXT NOT NULL,summary TEXT DEFAULT '',created TEXT,updated TEXT);
+        c.executescript('''CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,project TEXT NOT NULL,title TEXT NOT NULL,summary TEXT DEFAULT '',created TEXT,updated TEXT,target_date TEXT,status TEXT NOT NULL DEFAULT 'Backlog');
 CREATE TABLE IF NOT EXISTS note_children(id TEXT PRIMARY KEY,note TEXT NOT NULL,project TEXT NOT NULL,kind TEXT NOT NULL,ref TEXT NOT NULL,title TEXT NOT NULL,UNIQUE(project,kind,ref));
 CREATE TABLE IF NOT EXISTS task_targets(task TEXT PRIMARY KEY,target_type TEXT NOT NULL,target_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS note_migrations(project TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS task_assignees(task TEXT PRIMARY KEY,user TEXT NOT NULL);''')
+        c.execute('BEGIN IMMEDIATE')
+        columns = {column['name'] for column in c.execute('PRAGMA table_info(notes)')}
+        if 'target_date' not in columns:
+            c.execute('ALTER TABLE notes ADD COLUMN target_date TEXT')
+        if 'status' not in columns:
+            c.execute("ALTER TABLE notes ADD COLUMN status TEXT NOT NULL DEFAULT 'Backlog'")
         # Preserve old content links as links to the content's current parent topic.
         c.execute("""UPDATE task_targets SET target_type='note',target_id=(
             SELECT n.id FROM note_children child JOIN notes n ON n.id=child.note
@@ -38,7 +44,7 @@ def sync_project(project):
         default='library:'+project
         missing=[item for item in found if not c.execute('SELECT 1 FROM note_children WHERE project=? AND kind=? AND ref=?',(project,item[0],item[1])).fetchone()]
         if missing:
-            c.execute('INSERT OR IGNORE INTO notes VALUES (?,?,?,?,?,?)',(default,project,'Project library','Existing content and newly discovered vault pages.',now(),now()))
+            c.execute('INSERT OR IGNORE INTO notes (id,project,title,summary,created,updated) VALUES (?,?,?,?,?,?)',(default,project,'Project library','Existing content and newly discovered vault pages.',now(),now()))
         for kind,ref,title in missing:
             c.execute('INSERT OR IGNORE INTO note_children VALUES (?,?,?,?,?,?)',(uuid.uuid4().hex,default,project,kind,ref,title))
         if not c.execute('SELECT 1 FROM note_migrations WHERE project=?',(project,)).fetchone():
@@ -59,17 +65,49 @@ def children(token,project,note=None,kind=None):
     if note:sql+=' AND c.note=?';args.append(note)
     if kind:sql+=' AND c.kind=?';args.append(kind)
     return rows(sql+' ORDER BY c.kind,c.title',args)
-def create_note(token,project,title,summary=''):
+def validate_target_date(value):
+    if value is None:
+        return
+    try:
+        if date.fromisoformat(value).isoformat() == value:
+            return
+    except (TypeError, ValueError):
+        pass
+    raise ValueError('Use a valid target completion date in YYYY-MM-DD format.')
+
+
+def validate_topic_status(status):
+    if status not in STATUSES:
+        raise ValueError('Choose a valid topic status.')
+
+
+def create_note(token,project,title,summary='',*,target_date=None,status='Backlog'):
     require(token,project,'write')
     if not title.strip():raise ValueError('Add a topic title.')
     id=uuid.uuid4().hex
-    with db() as c:c.execute('INSERT INTO notes VALUES (?,?,?,?,?,?)',(id,project,title.strip(),summary,now(),now()))
+    validate_target_date(target_date)
+    validate_topic_status(status)
+    with db() as c:
+        c.execute('INSERT INTO notes (id,project,title,summary,created,updated,target_date,status) VALUES (?,?,?,?,?,?,?,?)',
+                  (id,project,title.strip(),summary,now(),now(),target_date,status))
     return id
-def edit_note(token,project,id,title,summary):
+def edit_note(token,project,id,title,summary,*,target_date=...,status=...):
     require(token,project,'write')
     if not title.strip():raise ValueError('Add a topic title.')
+    fields = 'title=?,summary=?,updated=?'
+    values = (title.strip(), summary, now())
+    if target_date is not ...:
+        validate_target_date(target_date)
+        fields += ',target_date=?'
+        values += (target_date,)
+    if status is not ...:
+        validate_topic_status(status)
+        fields += ',status=?'
+        values += (status,)
     with db() as c:
-        if not c.execute('UPDATE notes SET title=?,summary=?,updated=? WHERE id=? AND project=?',(title.strip(),summary,now(),id,project)).rowcount:raise ValueError('Topic not found.')
+        if not c.execute('UPDATE notes SET '+fields+' WHERE id=? AND project=?',(*values,id,project)).rowcount:raise ValueError('Topic not found.')
+
+
 def add_child(token,project,note,kind,ref,title):
     require(token,project,'write')
     if kind not in KINDS:raise ValueError('Invalid child type.')

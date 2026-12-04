@@ -6,7 +6,7 @@ from auth import role_for
 def guide_steps(Tour,user,project):
     steps=[Tour.info(title='Welcome to Linkabase',desc='Start with a project, organize its knowledge into topics, then add wiki pages and diagrams.')]
     if user['site_admin']:
-        steps.append(Tour.bind('new_project',title='1. Create a project',desc='Open New project, enter a name and an uppercase project key, then choose Create project. Only super-admins can create projects.',side='right'))
+        steps.append(Tour.bind('manage_menu',title='1. Create a project',desc='Open Manage → New project, enter a name and an uppercase project key, then choose Create project. Only super-admins can create projects.',side='bottom'))
     else:
         steps.append(Tour.info(title='1. Choose your project',desc='Your administrator gives you project access. Use the Project menu to choose where you want to work.'))
     if project:
@@ -20,7 +20,7 @@ def guide_steps(Tour,user,project):
     else:
         steps.append(Tour.info(title='2. Create a topic',desc='After a project is available, open Topics → New topic. Writers and project admins can organize its knowledge.'))
         steps.append(Tour.info(title='3. Add wiki pages and diagrams',desc='Select a topic under Library. Choose Wiki → Add Wiki or Diagrams → Add Diagram. Save wiki edits and drawing changes explicitly.'))
-    steps.append(Tour.info(title='You’re ready',desc='Tasks can link to a topic to keep work connected to its context. Replay this guide anytime from Quick guide in the sidebar.'))
+    steps.append(Tour.info(title='You’re ready',desc='Tasks can link to a topic to keep work connected to its context. Replay this guide anytime from Manage → Quick guide.'))
     return steps
 
 

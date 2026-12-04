@@ -24,7 +24,7 @@ uv run python main.py stop
 uv run python main.py run
 ```
 
-New installations start empty. Create the initial super-admin privately, then a project and topics. Use **Quick guide** in the sidebar for the role-aware interactive walkthrough.
+New installations start empty. Create the initial super-admin privately, then a project and topics. Use **Manage → Quick guide** in the upper-right corner for the role-aware interactive walkthrough.
 
 ## Build and run with Docker Compose
 
@@ -84,16 +84,31 @@ Keep ports 8501/8090 private and protect the HTTPS service with a VPN or trusted
 
 - **Overview:** assigned tasks ordered by due date and priority, project progress, topics, and content shortcuts.
 - **Tasks:** drag-and-drop board and keyboard-friendly list, with priorities, project-scoped assignees, optional due dates, and an optional linked topic. Tasks cannot link to individual content items.
-- **Topics:** collections of wiki pages and diagrams, with a tab for their linked tasks.
+- **Topics** shows a Gantt chart of topics with target dates. Each topic groups wiki pages, diagrams, and linked tasks.
 - **Wiki:** Markdown reading, visual/source editing, preview, conflict checks, and revision history.
 - **Diagrams:** local Excalidraw editing, scene downloads, and saved PNG previews.
 - **Settings:** profile, theme selection, passwords, project membership, and administration according to your role.
 
-The overview, topic gallery, and library listings use custom HTML components within Streamlit. Click events are validated in Python and open the existing dialogs/readers. Shared component assets live in `src/components/`; the standalone HTML concepts in `../attempt/` are not runtime dependencies.
+The overview, topic chart and cards, and library listings use custom HTML components within Streamlit. Python validates click events and routes them to the appropriate workspace or dialog. Shared component assets live in `src/components/`.
 
 New accounts default to **Midnight**, the dark theme. Existing accounts retain their saved preference; choose **My preferences → Theme → Midnight → Apply theme** to switch. All eight themes remain available.
 
 Sign-in and first-time setup use the linked-node mark and a local SVG/CSS animation, with reduced-motion support and a compact mobile layout.
+
+## Plan topics with the Gantt chart
+
+![Design system topic in the sample Atlas Launch project, showing its duration chart and linked content tabs](docs/screenshots/topic-duration.webp)
+
+1. Open **Topics → New topic** and enter a title. Set a **Target completion date** to schedule it, then choose **Save topic**.
+2. Return to **All topics** to see the project's Gantt chart. Search by title to filter both the chart and the cards below it.
+3. Open a topic by clicking its name in the chart or its card. The topic page shows its own **Topic duration** chart above the **Content** and **Linked tasks** tabs.
+4. To change a date, open **Topic options → Edit topic**. Use **Remove target completion date** to clear a saved date.
+
+Each bar spans the topic's creation date through its target completion date. The **Duration** column shows the elapsed calendar days between those dates. Topic colors carry over to search results, cards, and the individual duration chart. A diamond marks the target. When your local date falls within the displayed range, a dashed line marks it and the **Today** legend shows the exact date. Calendar labels mark the start of each interval. In narrower windows the dates and duration appear beneath the topic name, leaving more room for the timeline. On a phone, you can also scroll the calendar horizontally.
+
+Topics without a target date are available in the cards below the chart. **Topic status** is editable in the same dialog. Set due dates for individual tasks on the **Tasks** page, where the Kanban board tracks task status.
+
+Use the sidebar to switch projects and navigate **Overview**, **Tasks**, **Topics**, **Wiki**, and **Diagrams**. Open **Manage** in the upper-right corner for preferences, project settings, transfers, administration, the quick guide, and sign-out. Super-admins can also create a project from this menu.
 
 ## Permissions
 
@@ -131,6 +146,15 @@ Topic/content/project deletion requires confirmation and archives relevant local
 
 Set `WORKSPACE_DIR` to an existing absolute data directory for local installations. Docker uses `LINKABASE_DATA_DIR` for its host mount. Pointing at an empty directory creates a new workspace; it does not migrate existing data. Stop services and copy the complete workspace before changing its location.
 
+## Upgrade an existing workspace
+
+Stop both services and back up the full workspace directory before upgrading. Keep the existing `.env` and use the same workspace path after updating the application files.
+
+- **uv** uses `uv run python main.py stop` before the update, then `uv sync --frozen` and `uv run python main.py start` afterward.
+- **Docker Compose** uses `docker compose down` before the update, then `docker compose up -d --build` afterward.
+
+Linkabase adds the scheduling fields automatically on startup. Older topics start with a blank target date and appear in the Gantt chart once you set one.
+
 ## Development
 
 Application modules and UI assets live in `src/`, checks in `tests/`, and lifecycle/API entry points in `service/`. Dependencies are declared in `pyproject.toml` and locked by uv.
@@ -159,6 +183,8 @@ Useful checks include:
 uv run python tests/test_iteration.py
 uv run python tests/test_projects.py
 uv run python tests/test_task_topics.py
+uv run python tests/test_topic_workspace.py
+uv run python tests/test_project_archive.py
 uv run python tests/test_auth_screen.py
 uv run python tests/test_storage_removal.py
 uv run python tests/test_security.py
@@ -175,18 +201,18 @@ Topic pages use a compact content selector and options menus for editing, moving
 
 ## Guided tour
 
-Choose **Quick guide** in the sidebar. The `streamlit_tour` guide highlights the project controls, Topics, Wiki, and Diagrams. Super-admins see project creation instructions; writers/project admins see topic/content creation steps; readers see a read-only guide. Replay it anytime. There is no auto-playing tour on every login.
+Choose **Manage → Quick guide** in the upper-right corner. The `streamlit_tour` guide highlights the project controls, Topics, Wiki, and Diagrams. Super-admins see project creation instructions; writers/project admins see topic/content creation steps; readers see a read-only guide. Replay it anytime. There is no auto-playing tour on every login.
 
 ## Password-encrypted project transfers
 
-**Super-admins only:** open **Project transfers** under Manage. Backend checks enforce this restriction independently of the visible buttons.
+**Super-admins only:** open **Manage → Project transfers** in the upper-right corner. Backend checks enforce this restriction independently of the visible buttons.
 
 - **Export project:** select a project, enter and confirm a password of at least 12 characters, create the archive, and download the `.lbproj` file. Keep the password separately; it cannot be recovered.
 - **Import project:** upload a `.lbproj`, enter its password and a new uppercase project key, optionally change the project name, then choose **Import as new project**. Existing projects are never overwritten. Memberships and user identities are not granted/imported; assign project access after reviewing the restored content.
 
 The format is a compressed ZIP payload encrypted as a whole using AES-256-GCM with a random salt/nonce and scrypt password derivation (`N=65536, r=8, p=1`). This protects the contents and inner filenames and detects tampering. Open it through Linkabase Import rather than a generic ZIP utility. The outer download filename contains the project key/date. Prepared downloads contain encrypted bytes only, and expire from the transfer page after ten minutes.
 
-Each archive includes the project's active topics, wiki pages (including loose Markdown), wiki revision history and author/editor names, diagrams with embedded image data and previews, tasks, and task-topic links. IDs are remapped on import. Task owner names remain historical labels; assign local users explicitly after import. Accounts, password hashes, sessions, project permissions, deleted/trash content, and retired uploads are excluded. Imports validate format, references, paths and size before committing, stage files privately, and roll back on failure.
+Each archive includes the project's active topics with their target completion dates and statuses, wiki pages (including loose Markdown), wiki revision history and author/editor names, diagrams with embedded image data and previews, tasks, and task-topic links. IDs are remapped on import. Task owner names remain historical labels; assign local users explicitly after import. Accounts, password hashes, sessions, project permissions, deleted/trash content, and retired uploads are excluded. Imports validate format, references, paths and size before committing, stage files privately, and roll back on failure.
 
 Limits: **64 MiB encrypted**, **256 MiB expanded**, and **10,000 archive entries**. The password protects a downloaded file; it is not a substitute for HTTPS or the application's access controls. For whole-workspace disaster recovery (including accounts and deleted records), stop both services and back up the complete workspace directory separately. Per-project transfers are intentionally for portable content, not full-account/server recovery.
 

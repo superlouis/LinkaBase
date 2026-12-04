@@ -32,8 +32,13 @@ assert task_targets('PLAT')['PLAT-TEST']=='note:'+note
 assert children(token,'PLAT',n2)[0]['id']==cid
 from streamlit.testing.v1 import AppTest
 ui=AppTest.from_file(str(_bootstrap.PROJECT / 'src' / 'app.py'),default_timeout=30);ui.session_state['token']=token;ui.run();assert not ui.exception
-for label in ['Tasks','Topics','Wiki','Diagrams','My preferences','Workspace administration','Overview']:
+for label in ['Tasks','Topics','Wiki','Diagrams','Overview']:
  [b for b in ui.sidebar.button if b.label==label][0].click().run();assert not ui.exception,(label,ui.exception)
+for label in ['My preferences','Workspace administration']:
+ assert not any(b.label==label for b in ui.sidebar.button)
+ ui.session_state.manage_menu=True
+ next(b for b in ui.button if b.label==label).click().run()
+ assert not ui.exception and not ui.session_state.manage_menu
 [b for b in ui.sidebar.button if b.label=='Topics'][0].click().run()
 [b for b in ui.button if b.label=='New topic'][0].click().run()
 assert not [x for x in ui.text_area if x.label=='Summary']
@@ -54,12 +59,12 @@ assert not [b for b in ui.button if b.label=='Create task']
 [b for b in ui.button if b.label=='Save task'][0].click().run();assert not ui.exception
 created=rows('SELECT id FROM tasks WHERE title=?',('Browser task',))[0]
 assert task_targets('PLAT')[created['id']]=='note:'+new['id']
-[b for b in ui.sidebar.button if b.label=='My preferences'][0].click().run()
+[b for b in ui.button if b.label=='My preferences'][0].click().run()
 [s for s in ui.selectbox if s.label=='Theme'][0].set_value('Paper');[b for b in ui.button if b.label=='Apply theme'][0].click().run();assert not ui.exception
 assert user_for(token)['theme']=='Paper'
 ui=AppTest.from_file(str(_bootstrap.PROJECT / 'src' / 'app.py'),default_timeout=30);ui.session_state['token']=rt;ui.run();assert not ui.exception
 for page,label in [('Tasks','New task'),('Topics','New topic'),('Diagrams','Add Diagram')]:
  [b for b in ui.sidebar.button if b.label==page][0].click().run();assert not ui.exception
  assert [b for b in ui.button if b.label==label][0].disabled
-assert not [b for b in ui.sidebar.button if b.label=='Workspace administration']
+assert not [b for b in ui.button if b.label=='Workspace administration']
 print('PASS: idempotent legacy import, note children, task targets, cross-project isolation, read-only access, moving content, grouped navigation, note/doc/task dialogs, theme preferences')

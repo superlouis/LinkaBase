@@ -51,13 +51,15 @@ def styling(theme='Midnight'):
  button[kind^="secondary"] *,a[kind^="secondary"] *{{color:{c['text']}!important;-webkit-text-fill-color:{c['text']}!important}}
  button[kind^="primary"],a[kind^="primary"]{{background:{c['accent']}!important;border:1px solid {c['accent']}!important;border-radius:6px!important;color:{c['onaccent']}!important}}
  button[kind^="primary"] *,a[kind^="primary"] *{{color:{c['onaccent']}!important;-webkit-text-fill-color:{c['onaccent']}!important}}
- .st-key-page-add-action{{max-width:150px;margin-left:auto}}
+ .st-key-page_heading [data-testid="stElementContainer"]:has(h1){{flex:1 1 0;min-width:0;overflow-wrap:anywhere}}
  button p{{font-size:.82rem!important}}button{{transition:border-color .15s,background .15s}}
  button:disabled{{opacity:.5!important}}button:focus-visible,a:focus-visible{{outline:2px solid {c['accent']}!important;outline-offset:3px}}
  [data-testid="stSidebar"]{{background:{sidebar};border-right:1px solid {c['line']};min-width:224px!important;max-width:224px!important;width:224px!important}}
- [data-testid="stSidebarContent"]{{padding:0 16px!important}}
- [data-testid="stSidebarHeader"]{{height:32px;min-height:32px}}
- [data-testid="stSidebarUserContent"]{{padding:0 0 1.5rem!important}}
+ [data-testid="stSidebarContent"]{{display:flex;flex-direction:column;height:100dvh;padding:0 16px!important;overflow:hidden}}
+ [data-testid="stSidebarHeader"]{{height:32px;min-height:32px;flex-shrink:0}}
+ [data-testid="stSidebarUserContent"]{{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0!important;container-type:size}}
+ [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(.lb-version){{min-height:100cqh}}
+ [data-testid="stSidebarUserContent"] [data-testid="stElementContainer"]:has(.lb-version){{position:sticky;bottom:0;z-index:1;margin-top:auto;background:{sidebar}}}
  [data-testid="stSidebar"] [data-testid="stVerticalBlock"]{{gap:.35rem}}
  [data-testid="stSidebar"] hr{{margin:.7rem 0;border-color:{c['line']}}}
  [data-testid="stSidebar"] button{{justify-content:flex-start;text-align:left;min-height:36px}}
@@ -70,14 +72,6 @@ def styling(theme='Midnight'):
  [data-testid="stSidebar"] label:has(+div){{font-size:.9rem}}
  [data-testid="stSidebar"] [data-testid="stSelectbox"]:first-of-type [data-testid="stWidgetLabel"] p{{font-size:15px!important;font-weight:700!important;color:{c['text']}!important}}
  [data-testid="stSidebar"] .st-key-current-project input{{font-size:14px!important;font-weight:400!important}}
- [data-testid="stSidebar"] .st-key-new_project button{{min-height:36px!important;justify-content:center!important;padding:8px 12px!important}}
- [data-testid="stSidebar"] .st-key-new_project button p{{font-size:.82rem!important}}
- [data-testid="stSidebar"] .st-key-sign_out button,[data-testid="stSidebar"] .st-key-new_project button{{min-height:38px!important;padding:8px 12px!important;justify-content:flex-start!important}}
- [data-testid="stSidebar"] .st-key-sign_out button>div,[data-testid="stSidebar"] .st-key-new_project button>div{{width:100%;justify-content:flex-start!important}}
- [data-testid="stSidebar"] .st-key-sidebar_account_actions button{{width:100%;height:38px;min-height:38px!important;padding:8px 12px!important;justify-content:flex-start!important;text-align:left}}
- [data-testid="stSidebar"] .st-key-sidebar_account_actions button>div:first-child{{display:flex!important;width:100%!important;justify-content:flex-start!important;gap:8px!important}}
- [data-testid="stSidebar"] .st-key-sidebar_account_actions [data-testid="stPopoverButton"]>div>div:first-child{{display:flex;flex:1;justify-content:flex-start!important}}
- [data-testid="stSidebar"] .st-key-sidebar_account_actions button [data-has-shortcut]{{justify-content:flex-start!important;margin-right:auto!important}}
  .driver-popover{{background:{c['card']}!important;color:{c['text']}!important;border:1px solid {c['line']};border-radius:10px}}
  .driver-popover-title{{color:{c['text']}!important;font-family:inherit!important}}.driver-popover-description,.driver-popover-progress-text{{color:{c['muted']}!important}}
  .driver-popover-close-btn{{color:{c['muted']}!important}}.driver-popover-next-btn{{background:{c['accent']}!important;color:{c['onaccent']}!important;border:1px solid {c['accent']}!important;text-shadow:none!important}}
@@ -91,15 +85,21 @@ def styling(theme='Midnight'):
  .st-key-diagram_canvas{{border:1px solid {c['line']};border-radius:8px;overflow:hidden}}
  .st-key-diagram_toolbar{{padding:3px 0}}
  .st-key-diagram_preview{{background:{c['card']};border:1px solid {c['line']};border-radius:8px;padding:14px}}
- .st-key-note-add{{max-width:150px;margin-left:auto}}
  .st-key-topic_actions{{margin-bottom:0}}
  .lb-brand-row{{display:flex;align-items:center;gap:10px;padding:3px 0}}.lb-brand-row img{{width:29px;height:29px;flex-shrink:0}}
  .lb-brand{{font-size:23px;font-weight:650;letter-spacing:-.9px;color:{c['text']}}}
  .lb-eyebrow{{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:{c['muted']};padding:12px 0 4px}}
- .lb-breadcrumb{{font-size:12px;color:{c['muted']};border-bottom:1px solid {c['line']};background:{sidebar};padding:17px 36px;margin:-12px -36px 13px;min-height:54px}}
+ .st-key-workspace_header{{background:{sidebar};border-bottom:1px solid {c['line']};border-radius:0!important;padding:8px 36px;margin:-12px -36px 13px;width:calc(100% + 72px)!important;max-width:none!important;min-height:54px}}
+ .st-key-workspace_header [data-testid="stElementContainer"]:has(.lb-breadcrumb){{flex:1 1 0;min-width:0}}
+ .lb-breadcrumb{{font-size:12px;color:{c['muted']};overflow-wrap:anywhere}}
  .lb-breadcrumb span{{margin:0 10px;opacity:.5}}
+ .st-key-manage_menu_content{{width:min(230px,72vw)!important;gap:3px!important}}
+ .st-key-manage_menu_content button{{justify-content:flex-start;text-align:left;min-height:34px}}
+ .st-key-manage_menu_content button>div{{width:100%;justify-content:flex-start}}
+ .st-key-manage_menu_content button:hover{{background:{c['panel']}!important}}
+ .st-key-manage_menu_content hr{{margin:5px 0;border-color:{c['line']}}}
  [data-testid="stSidebar"] div[class*="st-key-nav_"] button[kind="primary"]{{background:color-mix(in srgb,{c['accent']} 9%,{sidebar})!important;border-color:transparent!important}}
- .lb-version{{font-size:10px;color:{c['muted']};padding-top:12px}}
+ .lb-version{{font-size:10px;color:{c['muted']};padding:12px 0}}
  .lb-row-title{{font-size:13px;font-weight:550;line-height:1.6;color:{c['text']}}}
  .lb-row-meta{{font-size:11px;color:{c['muted']};margin-top:4px;line-height:1.6}}
  .lb-badge{{display:inline-block;font-size:10px;border:1px solid {c['line']};padding:2px 7px;border-radius:4px;color:{c['muted']};margin-left:7px;white-space:nowrap}}
@@ -112,12 +112,12 @@ def styling(theme='Midnight'):
  div[class*="st-key-wikireader_"]{{background:{c['card']};padding:22px 28px;border-radius:7px}}
  div[class*="st-key-wikireader_"] h1{{font-size:1.7rem!important}}div[class*="st-key-wikireader_"] h2{{font-size:1.25rem!important;margin-top:20px}}div[class*="st-key-wikireader_"] p{{line-height:1.8}}
  [data-testid="stDialog"] [role="dialog"]{{background:{c['bg']};color:{c['text']};width:min(1040px,94vw);max-width:1040px;border:1px solid {c['line']};border-radius:12px}}
- @media(max-width:768px){{[data-testid="stHeader"]{{height:2.5rem!important}}.lb-breadcrumb{{margin:0 0 12px;padding:10px 0;background:transparent}}.block-container{{padding:2.5rem 1rem 2rem}}h1{{font-size:1.55rem!important}}div[class*="st-key-wikireader_"]{{padding:16px}}}}
+ @media(max-width:768px){{[data-testid="stHeader"]{{height:2.5rem!important}}.st-key-workspace_header{{margin:0 -16px 6px;padding:7px 16px;width:calc(100% + 32px)!important}}.block-container{{padding:2.5rem 1rem 2rem}}h1{{font-size:1.55rem!important}}div[class*="st-key-wikireader_"]{{padding:16px}}}}
  @media(prefers-reduced-motion:reduce){{*,*::before,*::after{{transition:none!important;animation:none!important}}}}
  </style>""")
 
 def footer():
- st.sidebar.markdown(f'<div class="lb-version">Linkabase · v{escape(get_version())} · Self-hosted</div>',unsafe_allow_html=True)
+ st.sidebar.html(f'<div class="lb-version">Linkabase · v{escape(get_version())} · Self-hosted</div>')
 
 def logo_image():
  encoded=base64.b64encode(ICON.read_bytes()).decode()

@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import date
 import os,uuid,sqlite3,hashlib,re
 import streamlit as st
 from store import *
@@ -71,37 +72,71 @@ with st.sidebar:
    st.session_state.selected_note=library_topic
   with st.container(key='library_tree'):
    nav('Wiki','Wiki',':material/article:',active=st.session_state.page=='Wiki' or active_kind=='doc');nav('Diagrams','Diagrams',':material/polyline:',active=st.session_state.page=='Diagrams' or active_kind=='diagram')
- eyebrow('Manage')
- nav('My preferences','Settings',':material/settings:')
- if p and role_for(user,p)=='admin':nav('Project settings','Project settings',':material/folder_managed:')
- if user['site_admin']:nav('Project transfers','Transfers',':material/import_export:')
- if st.button('Quick guide',icon=':material/help_outline:',width='stretch',key='quick-guide'):
-  st.session_state.guide_requested=True
- if user['site_admin'] or (p and role_for(user,p)=='admin'):nav('Workspace administration' if user['site_admin'] else 'Project members','Administration',':material/group:')
- st.divider();st.caption(user['name']+' · '+('Super-admin' if user['site_admin'] else {'admin':'Project admin','write':'Writer','read':'Reader'}.get(role_for(user,p),'No project access')))
- with st.container(key='sidebar_account_actions'):
-  if st.button('Sign out',icon=':material/logout:',width='stretch',key='sign_out'):
-   logout(token);st.session_state.clear();st.rerun()
-  if user['site_admin']:
-   with st.popover('New project',icon=':material/add:',width='stretch',key='new_project'):
-    with st.form('project'):
-     name=st.text_input('Project name');key=st.text_input('Project key',placeholder='APP');desc=st.text_input('Description')
-     if st.form_submit_button('Create project'):
-      try:create_project(token,name,key,desc);st.session_state.pending_project=key;st.rerun()
-      except (ValueError,PermissionError,sqlite3.IntegrityError) as e:st.error(str(e))
 footer()
-from onboarding import render_guide
-render_guide(user,p)
+
+def manage_navigate(page):
+ st.session_state.manage_menu=False
+ go(page)
+
+def manage_request(key):
+ st.session_state.manage_menu=False
+ st.session_state[key]=True
+
+def sign_out():
+ logout(token)
+ st.session_state.clear()
+
+def close_new_project():
+ st.session_state.pop('new_project_requested',None)
+
+@st.dialog('New project',on_dismiss=close_new_project)
+def new_project_dialog():
+ with st.form('project'):
+  name=st.text_input('Project name');key=st.text_input('Project key',placeholder='APP');desc=st.text_input('Description')
+  if st.form_submit_button('Create project',type='primary'):
+   try:
+    st.session_state.pending_project=create_project(token,name,key,desc)
+    close_new_project();go('Highlight');st.rerun()
+   except (ValueError,PermissionError,sqlite3.IntegrityError) as e:st.error(str(e))
+
 page=st.session_state.page
 if page not in {'Highlight','Tasks','Topics','Wiki','Diagrams','Settings','Administration','Project settings','Transfers'}:
  st.session_state.page='Highlight';st.rerun()
 project_label=next((x['name'] for x in projects if x['id']==p),'Workspace')
-if p and page in ['Wiki','Diagrams']:
- topic_label=next((n['title'] for n in library_notes if n['id']==library_topic),'All topics')
- breadcrumb(project_label,'Library',topic_label,page)
-elif p and page=='Topics' and st.session_state.get('selected_note') in library_ids:
- breadcrumb(project_label,'Library',next(n['title'] for n in library_notes if n['id']==st.session_state.selected_note))
-else:breadcrumb(project_label,{'Highlight':'Overview','Administration':'Members & access'}.get(page,page))
+with st.container(horizontal=True,vertical_alignment='center',horizontal_alignment='distribute',key='workspace_header'):
+ if p and page in ['Wiki','Diagrams']:
+  topic_label=next((n['title'] for n in library_notes if n['id']==library_topic),'All topics')
+  breadcrumb(project_label,'Library',topic_label,page)
+ elif p and page=='Topics' and st.session_state.get('selected_note') in library_ids:
+  breadcrumb(project_label,'Library',next(n['title'] for n in library_notes if n['id']==st.session_state.selected_note))
+ else:breadcrumb(project_label,{'Highlight':'Overview','Administration':'Members & access'}.get(page,page))
+ with st.popover('Manage',icon=':material/tune:',key='manage_menu',on_change='rerun'):
+  with st.container(key='manage_menu_content'):
+   project_role=role_for(user,p)
+   role_label='Super-admin' if user['site_admin'] else {'admin':'Project admin','write':'Writer','read':'Reader'}.get(project_role,'No project access')
+   st.text(user['name'],width='stretch')
+   st.caption(role_label)
+   st.divider()
+   entries=[('My preferences','Settings',':material/settings:')]
+   if p and project_role=='admin':entries.append(('Project settings','Project settings',':material/folder_managed:'))
+   if user['site_admin']:entries.append(('Project transfers','Transfers',':material/import_export:'))
+   if user['site_admin'] or (p and project_role=='admin'):
+    entries.append(('Workspace administration' if user['site_admin'] else 'Project members','Administration',':material/group:'))
+   for label,destination,icon in entries:
+    st.button(label,icon=icon,type='tertiary',width='stretch',key='manage_'+destination.replace(' ','_'),
+              on_click=manage_navigate,args=(destination,))
+   if user['site_admin']:
+    st.button('New project',icon=':material/add:',type='tertiary',width='stretch',
+              key='new_project',on_click=manage_request,args=('new_project_requested',))
+   st.divider()
+   st.button('Quick guide',icon=':material/help_outline:',type='tertiary',width='stretch',
+             key='quick-guide',on_click=manage_request,args=('guide_requested',))
+   st.button('Sign out',icon=':material/logout:',type='tertiary',width='stretch',key='sign_out',on_click=sign_out)
+
+from onboarding import render_guide
+render_guide(user,p)
+if user['site_admin'] and st.session_state.get('new_project_requested'):
+ new_project_dialog()
 if page=='Settings':render_settings(token,user);st.caption('Linkabase v'+get_version());st.stop()
 if page=='Administration':
  if not(user['site_admin'] or (p and role_for(user,p)=='admin')):st.error('Administrator access required.');st.stop()
@@ -200,11 +235,17 @@ def note_dialog(id=None):
  guard();n=next((n for n in notes if n['id']==id),None)
  with st.form('note-details'):
   title=st.text_input('Topic title',n['title'] if n else '')
+  status=st.selectbox('Topic status',STATUSES,index=STATUSES.index(n['status']) if n else 0)
+  initial_target=date.fromisoformat(n['target_date']) if n and n['target_date'] else None
+  target=st.date_input('Target completion date (optional)',value=initial_target,format='YYYY-MM-DD',
+                       min_value=date.min,max_value=date.max)
+  remove_target=st.checkbox('Remove target completion date') if initial_target else False
   if st.form_submit_button('Save topic',type='primary'):
    try:
     guard()
-    if n:edit_note(token,p,n['id'],title,n['summary']);new=n['id']
-    else:new=create_note(token,p,title)
+    target_date=target.isoformat() if target and not remove_target else None
+    if n:edit_note(token,p,n['id'],title,n['summary'],target_date=target_date,status=status);new=n['id']
+    else:new=create_note(token,p,title,target_date=target_date,status=status)
     close_note();go('Topics',note=new);st.rerun()
    except ValueError as e:st.error(str(e))
 
@@ -261,16 +302,17 @@ def delete_dialog(kind,id):
 
 selected_topic=next((n for n in notes if n['id']==st.session_state.get('selected_note')),None) if page=='Topics' else None
 active_library_child=next((c for c in allchildren if c['id']==st.session_state.get('library_full') and c['kind']=={'Wiki':'doc','Diagrams':'diagram'}.get(page) and (not library_topic or c['note']==library_topic)),None) if page in ['Wiki','Diagrams'] else None
-a,b=st.columns([6,1.2],vertical_alignment='center');a.title(active_library_child['title'] if active_library_child else selected_topic['title'] if selected_topic else 'Project overview' if page=='Highlight' else page)
-if selected_topic:
- if b.button('Add content',type='primary',icon=':material/add:',disabled=not writable,width='stretch',key='note-add'):
-  st.session_state.content_dialog='doc'
-elif page in ['Topics','Wiki','Diagrams'] and not active_library_child:
- if b.button({'Topics':'New topic','Wiki':'Add Wiki','Diagrams':'Add Diagram'}[page],type='primary',icon=':material/add:',disabled=not writable,width='stretch',key='page-add-action'):
-  if page=='Topics':st.session_state.note_dialog='new'
-  else:st.session_state.content_dialog={'Wiki':'doc','Diagrams':'diagram'}[page]
-elif page in ['Tasks','Highlight']:
- if b.button('New task',type='primary',icon=':material/add:',disabled=not writable,width='stretch',key='page-add-action'):st.session_state.open_task='new'
+with st.container(horizontal=True,vertical_alignment='center',horizontal_alignment='distribute',key='page_heading'):
+ st.title(active_library_child['title'] if active_library_child else selected_topic['title'] if selected_topic else 'Project overview' if page=='Highlight' else page)
+ if selected_topic:
+  if st.button('Add content',type='primary',icon=':material/add:',disabled=not writable,width='content',key='note-add'):
+   st.session_state.content_dialog='doc'
+ elif page in ['Topics','Wiki','Diagrams'] and not active_library_child:
+  if st.button({'Topics':'New topic','Wiki':'Add Wiki','Diagrams':'Add Diagram'}[page],type='primary',icon=':material/add:',disabled=not writable,width='content',key='page-add-action'):
+   if page=='Topics':st.session_state.note_dialog='new'
+   else:st.session_state.content_dialog={'Wiki':'doc','Diagrams':'diagram'}[page]
+ elif page in ['Tasks','Highlight']:
+  if st.button('New task',type='primary',icon=':material/add:',disabled=not writable,width='content',key='page-add-action'):st.session_state.open_task='new'
 
 if page=='Highlight':
  from overview import render_overview
@@ -301,15 +343,15 @@ elif page=='Tasks':
     a,b,c=st.columns([4,2,1]);a.markdown('**'+t['title']+'**');a.caption(t['id']+' · '+targetlabels.get(targets.get(t['id'],''),'No linked topic'));b.caption(t['status']+' · '+t['priority'])
     if c.button('Open',key=t['id']):st.session_state.open_task=t['id']
 elif page=='Topics':
+ from collections_ui import render_topics,render_topic_duration,topic_colors
+ colors=topic_colors(notes)
  selected=selected_topic['id'] if selected_topic else None
  if not selected:
-  st.caption('Group related documents, diagrams, and tasks.')
   search=st.text_input('Search topics',placeholder='Find a topic…',label_visibility='collapsed')
   found=[n for n in notes if search.lower() in n['title'].lower()]
   if notes and not found:st.info('No topics match your search.')
   else:
-   from collections_ui import render_topics
-   event=render_topics(found,allchildren,user['theme'],p)
+   event=render_topics(found,allchildren,user['theme'],p,colors=colors)
    if isinstance(event,dict):
     if event.get('kind')=='topic' and event.get('id') in {n['id'] for n in found}:
      go('Topics',note=event['id']);st.rerun()
@@ -317,7 +359,8 @@ elif page=='Topics':
      item=next((c for c in allchildren if c['id']==event.get('id')),None)
      if item:go('Topics',note=item['note'],child=item['id']);st.rerun()
  else:
-  st.caption(f"{selected_topic['child_count']} connected items · Wiki pages and diagrams in this topic")
+  target_caption=f" · Target {selected_topic['target_date']}" if selected_topic['target_date'] else ''
+  st.caption(f"{selected_topic['status']}{target_caption} · {selected_topic['child_count']} connected items")
   with st.container(horizontal=True,vertical_alignment='center',key='topic_actions'):
    if st.button('All topics',icon=':material/arrow_back:',type='tertiary'):
     go('Topics');st.rerun()
@@ -325,6 +368,7 @@ elif page=='Topics':
     with st.popover('Topic options',icon=':material/more_horiz:',type='tertiary'):
      if st.button('Edit topic',disabled=not writable,icon=':material/edit:'):st.session_state.note_dialog=selected
      if st.button('Delete topic',disabled=not writable,icon=':material/delete:'):st.session_state.delete_request=('base',selected)
+  render_topic_duration(selected_topic,user['theme'],p,colors=colors)
   subset=children(token,p,selected)
   linked=[t for t in tasks if targets.get(t['id'])=='note:'+selected]
   children_tab,tasks_tab=st.tabs(['Content · '+str(len(subset)),'Linked tasks · '+str(len(linked))])

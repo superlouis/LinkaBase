@@ -34,12 +34,21 @@ for page,button,kind,title_field in [('Wiki','Add Wiki','doc','Wiki title'),('Di
 [x for x in ui.button if x.label=='Add content'][0].click().run();assert [x for x in ui.selectbox if x.label=='Content type']
 ui.session_state['content_dialog']=None;ui.run()
 # Rename through project settings, retaining identity and content.
-[x for x in ui.sidebar.button if x.label=='Project settings'][0].click().run();assert not ui.exception
+[x for x in ui.button if x.label=='Project settings'][0].click().run();assert not ui.exception
 [x for x in ui.text_input if x.label=='Project name'][0].set_value('Renamed project')
 [x for x in ui.button if x.label=='Save project name'][0].click().run();assert not ui.exception
 assert rows('SELECT name FROM projects WHERE id=?',('FIRST',))[0]['name']=='Renamed project'
 assert len(children(token,'FIRST'))==2
-create_project(token,'Second project','SECOND');ref='FIRST/local.md';save_doc(ref,'old',digest(''));save_doc(ref,'new',digest('old'));local=add_child(token,'FIRST',node,'doc',ref,'Local wiki')
+# The Manage menu opens the project dialog and selects the new project on save.
+next(b for b in ui.button if b.label=='New project').click().run()
+assert not ui.exception and any(x.label=='Description' for x in ui.text_input)
+[x for x in ui.text_input if x.label=='Project name'][-1].set_value('Second project')
+[x for x in ui.text_input if x.label=='Project key'][-1].set_value('SECOND')
+next(b for b in ui.button if b.label=='Create project').click().run()
+assert not ui.exception and ui.sidebar.selectbox[0].value=='SECOND'
+ui.sidebar.selectbox[0].set_value('FIRST').run()
+next(b for b in ui.button if b.label=='Project settings').click().run()
+ref='FIRST/local.md';save_doc(ref,'old',digest(''));save_doc(ref,'new',digest('old'));local=add_child(token,'FIRST',node,'doc',ref,'Local wiki')
 execute('INSERT INTO memberships VALUES (?,?,?)',(reader,'FIRST','read'))
 fields=dict(title='Project task',status='Ready',priority='Low',owner='',due='',description='')
 save_task(token,'FIRST','FIRST-TASK',fields,'note:'+node,assignee=owner)

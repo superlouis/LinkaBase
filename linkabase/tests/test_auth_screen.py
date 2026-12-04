@@ -35,7 +35,7 @@ assert not app.exception and app.error and not rows('SELECT id FROM users')
 next(t for t in app.text_input if t.label=='Confirm password').set_value('password-12345')
 next(b for b in app.button if b.label=='Create super-admin').click().run()
 assert not app.exception and user_for(app.session_state.token)['site_admin']
-next(b for b in app.sidebar.button if b.label=='Sign out').click().run()
+next(b for b in app.button if b.label=='Sign out').click().run()
 assert not app.exception and app.title[0].value=='Welcome back.'
 assert not app.sidebar.button
 next(t for t in app.text_input if t.label=='Email').set_value('owner@example.com')

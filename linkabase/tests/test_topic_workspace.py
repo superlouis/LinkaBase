@@ -1,18 +1,24 @@
 """Topic-scoped navigation, default embedded drawing, and scope reset checks."""
 import _bootstrap
 import os,tempfile
+from datetime import date
 from unittest.mock import patch
 os.environ['WORKSPACE_DIR']=tempfile.mkdtemp()
-from store import init,save_doc,digest,new_diagram,execute
+from store import init,save_doc,digest,new_diagram,execute,rows
 from auth import init_auth,create_user,login
-from notes import init_notes,create_note,add_child
+from collections_ui import timeline_markup,topic_colors
+from notes import init_notes,create_note,add_child,list_notes,save_task
 from projects import create_project
 from streamlit.testing.v1 import AppTest
-init();init_auth();init_notes()
+init();init_auth()
+execute("CREATE TABLE notes(id TEXT PRIMARY KEY,project TEXT NOT NULL,title TEXT NOT NULL,summary TEXT DEFAULT '',created TEXT,updated TEXT)")
+execute("INSERT INTO notes VALUES ('legacy','FIRST','Topic A','','2026-01-01','2026-01-01')")
+init_notes();init_notes()
+assert rows("SELECT target_date,status FROM notes WHERE id='legacy'")==[{'target_date':None,'status':'Backlog'}]
 owner=create_user('Owner','owner@example.com','password-12345',bootstrap=True)
 token=login('owner@example.com','password-12345')
 create_project(token,'First','FIRST');create_project(token,'Second','SECOND')
-a=create_note(token,'FIRST','Topic A');b=create_note(token,'FIRST','Topic B')
+a='legacy';b=create_note(token,'FIRST','Topic B')
 for topic,name in [(a,'Alpha'),(b,'Beta')]:
  save_doc('FIRST/'+name+'.md','# '+name,digest(''))
  add_child(token,'FIRST',topic,'doc','FIRST/'+name+'.md',name+' wiki')
@@ -68,4 +74,60 @@ read_ui.session_state.page='Topics';read_ui.session_state.selected_note=a;read_u
 read_ui.run();assert not read_ui.exception
 assert next(b for b in read_ui.sidebar.button if b.label=='Diagrams').proto.type=='primary'
 assert next(b for b in read_ui.sidebar.button if b.label=='Topics').proto.type=='secondary'
-print('PASS: topic scope, embedded editor/preview, reader mode, scope reset, all-topics and project isolation')
+
+schedule_ui=AppTest.from_file(str(_bootstrap.PROJECT/'src/app.py'),default_timeout=30)
+schedule_ui.session_state.token=token
+schedule_ui.session_state.page='Topics'
+schedule_ui.run()
+next(button for button in schedule_ui.button if button.label=='New topic').click().run()
+assert not schedule_ui.exception
+next(field for field in schedule_ui.text_input if field.label=='Topic title').set_value('Planned release')
+next(field for field in schedule_ui.selectbox if field.label=='Topic status').set_value('Ready')
+target=next(field for field in schedule_ui.date_input if field.label=='Target completion date (optional)')
+assert target.value is None
+target.set_value(date(2030, 6, 15))
+next(button for button in schedule_ui.button if button.label=='Save topic').click().run()
+assert not schedule_ui.exception
+planned=next(note for note in list_notes(token,'FIRST') if note['title']=='Planned release')
+assert planned['target_date']=='2030-06-15' and planned['status']=='Ready'
+execute('UPDATE notes SET created=? WHERE id=?',('2030-05-15',planned['id']))
+colors=topic_colors(list_notes(token,'FIRST'))
+assert len(set(colors.values()))==len(colors)
+assert len(set(topic_colors([{'id':str(i)} for i in range(30)]).values()))==30
+with patch('surface.render_surface',return_value=None) as surface:
+ next(button for button in schedule_ui.button if button.label=='All topics').click().run()
+ markup=surface.call_args.args[0]
+ chart,cards=markup.split('<div class="topic-grid">',1)
+ assert 'Topic timeline' in chart and 'May 2030' in chart and 'June 2030' in chart
+ assert 'Planned release' in chart and '2030-06-15' in chart and '31 days' in chart
+ assert 'gantt-bar' in chart and 'gantt-gridline' in chart
+ assert f'--bar-color:{colors[planned["id"]]}' in chart
+ assert 'data-start-day=' in chart and 'class="gantt-today-key" hidden' in chart
+ assert 'Topic A' not in chart and 'Topic A' in cards
+long_chart=timeline_markup([dict(planned,created='2026-01-01')])
+assert 'Jan 2026' in long_chart and '2030' in long_chart
+same_day=timeline_markup([dict(planned,created=planned['target_date'])])
+assert '0 days' in same_day and 'gantt-target' in same_day and 'gantt-bar' not in same_day
+save_task(token,'FIRST','TASK',dict(title='Publish release',status='Ready',priority='Medium',
+                                  owner='',due='',description=''),'note:'+planned['id'])
+with patch('surface.render_surface',side_effect=[{'kind':'topic','id':planned['id']},None]) as surface:
+ schedule_ui.run()
+ detail,key,_=surface.call_args.args
+ assert key=='topic-duration:FIRST:'+planned['id']
+ assert 'Topic duration' in detail and 'Planned release' in detail and '31 days' in detail
+ assert f'--bar-color:{colors[planned["id"]]}' in detail
+ assert 'Topic A' not in detail and 'data-action' not in detail
+assert any('Ready · Target 2030-06-15' in caption.value for caption in schedule_ui.caption)
+assert any(button.label=='Publish release · Ready' for button in schedule_ui.button)
+next(button for button in schedule_ui.button if button.label=='Edit topic').click().run()
+target=next(field for field in schedule_ui.date_input if field.label=='Target completion date (optional)')
+assert target.value==date(2030, 6, 15)
+next(field for field in schedule_ui.checkbox if field.label=='Remove target completion date').check()
+next(field for field in schedule_ui.selectbox if field.label=='Topic status').set_value('Done')
+with patch('surface.render_surface',return_value=None) as surface:
+ next(button for button in schedule_ui.button if button.label=='Save topic').click().run()
+ assert 'No target completion date set.' in surface.call_args.args[0]
+assert not schedule_ui.exception
+updated=next(note for note in list_notes(token,'FIRST') if note['id']==planned['id'])
+assert updated['target_date'] is None and updated['status']=='Done'
+print('PASS: topic scope, embedded editor/preview, project isolation, and Gantt scheduling')

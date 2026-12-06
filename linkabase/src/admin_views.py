@@ -27,11 +27,11 @@ def render_settings(token,user):
         st.session_state.clear();st.rerun()
        except ValueError as e:st.error(str(e))
 
-def render_admin(token,user,p):
+def render_admin(token):
     user=user_for(token)
-    if not user or not (user['site_admin'] or (p and role_for(user,p)=='admin')):
+    if not user or not user['site_admin']:
      st.error('Administrator access required.');return
-    st.title('Workspace administration' if user['site_admin'] else 'Project members');st.caption('Give each person exactly the access they need.')
+    st.title('Workspace administration');st.caption('Manage accounts and workspace roles.')
     if user['site_admin']:
      with st.expander('＋ Create user'):
       with st.form('user'):
@@ -63,16 +63,37 @@ def render_admin(token,user,p):
          reset_account_password(token,target,reset)
          st.success('Password reset. Active sessions were signed out.')
         except (ValueError,PermissionError) as error:st.error(str(error))
-    if p:
-     render_project_access(token,p)
 
 
 PROJECT_ROLES = {'read': 'Reader', 'write': 'Writer', 'admin': 'Project admin'}
+ROLE_DESCRIPTIONS = {
+    'read': 'View and download project content.',
+    'write': 'Create and edit project content and tasks.',
+    'admin': 'Edit content, manage members and settings, and access secrets.',
+}
 
 
-def render_project_access(token, project):
+def _save_project_access(token, project, account, role):
+    try:
+        changed = set_project_access(token, project, account['id'], role)
+    except (ValueError, PermissionError) as error:
+        st.error(str(error))
+        return
+    name = account['name']
+    if role is not None:
+        message = f'Project access saved for {name}.'
+    elif changed:
+        message = f'{name} was removed from this project.'
+    else:
+        message = f'{name} already has no access to this project.'
+    st.session_state.project_access_notice = (project, message)
+    st.rerun()
+
+
+def render_project_access(token, project, project_name):
     require(token, project, 'admin')
-    st.subheader('Project access · ' + project)
+    st.title('Project members')
+    st.caption(project_name + ' · ' + project)
     notice = st.session_state.pop('project_access_notice', None)
     if notice and notice[0] == project:
         st.success(notice[1])
@@ -81,47 +102,48 @@ def render_project_access(token, project):
                        LEFT JOIN memberships m ON m.user=u.id AND m.project=?
                        WHERE u.site_admin=0 AND (u.active=1 OR m.user IS NOT NULL)
                        ORDER BY u.name,u.email''', (project,))
-    members = [
-        {'Name': account['name'], 'Email': account['email'],
-         'Role': PROJECT_ROLES[account['role']], 'Active': bool(account['active'])}
-        for account in accounts if account['role']
-    ]
-    if members:
-        st.dataframe(members, hide_index=True, width='stretch')
-    else:
-        st.caption('No project members assigned.')
-    st.caption('Super-admins have access to every project through their workspace role.')
-    if not accounts:
-        return
+    members = [account for account in accounts if account['role']]
+    available = {account['id']: account for account in accounts if not account['role']}
 
-    by_id = {account['id']: account for account in accounts}
-    member = st.selectbox('User', list(by_id), index=None, placeholder='Choose an account', key='project-member:' + project,
-                          format_func=lambda id: by_id[id]['name'] + ' · ' + by_id[id]['email'])
-    if member is None:
-        return
-    account = by_id[member]
-    current = account['role']
-    st.caption('Current access · ' + PROJECT_ROLES.get(current, 'No project access') +
-               (' · Account disabled' if not account['active'] else ''))
+    if not members:
+        st.info('No project members assigned.')
+    for account in members:
+        member = account['id']
+        current = account['role']
+        with st.container(border=True, key=f'member_row_{member}'):
+            identity, access, actions = st.columns([3, 3, 2], vertical_alignment='center')
+            identity.text(account['name'])
+            identity.caption(account['email'] + (' · Account disabled' if not account['active'] else ''))
+            access.html(f'<span class="lb-role-badge lb-role-{current}">{PROJECT_ROLES[current]}</span>')
+            access.caption(ROLE_DESCRIPTIONS[current])
+            with actions:
+                if account['active']:
+                    with st.popover('Change role', icon=':material/edit:', width='stretch',
+                                    key=f'change-role:{project}:{member}:{current}'):
+                        roles = list(PROJECT_ROLES)
+                        role = st.selectbox('Role', roles, index=roles.index(current),
+                                            format_func=PROJECT_ROLES.__getitem__,
+                                            key=f'project-role:{project}:{member}:{current}')
+                        st.caption(ROLE_DESCRIPTIONS[role])
+                        if st.button('Save role', type='primary', disabled=role == current,
+                                     key=f'save-member:{project}:{member}'):
+                            _save_project_access(token, project, account, role)
+                if st.button('Remove from project', key=f'remove-member:{project}:{member}',
+                             type='tertiary', icon=':material/person_remove:', width='stretch'):
+                    _save_project_access(token, project, account, None)
 
-    if account['active']:
-        roles = list(PROJECT_ROLES)
-        role = st.selectbox('Access', roles, index=roles.index(current) if current else 0,
-                            format_func=PROJECT_ROLES.__getitem__,
-                            key=f'project-role:{project}:{member}:{current}')
-        if st.button('Save access', type='primary', disabled=role == current):
-            try:
-                set_project_access(token, project, member, role)
-                st.session_state.project_access_notice = (project, f'Project access saved for {account["name"]}.')
-                st.rerun()
-            except (ValueError, PermissionError) as error:
-                st.error(str(error))
-    if current and st.button('Remove project access', icon=':material/person_remove:'):
-        try:
-            removed = set_project_access(token, project, member, None)
-            message = (f'Project access removed for {account["name"]}.' if removed
-                       else f'{account["name"]} already has no access to this project.')
-            st.session_state.project_access_notice = (project, message)
-            st.rerun()
-        except (ValueError, PermissionError) as error:
-            st.error(str(error))
+    with st.expander('Add project member', icon=':material/person_add:'):
+        if not available:
+            st.caption('No active workspace accounts available to add.')
+        else:
+            with st.form('add-member:' + project):
+                target = st.selectbox('Account to add', list(available), index=None, placeholder='Choose an account',
+                                      format_func=lambda id: available[id]['name'] + ' · ' + available[id]['email'])
+                role = st.selectbox('Project role', list(PROJECT_ROLES), format_func=PROJECT_ROLES.__getitem__)
+                if st.form_submit_button('Add member', type='primary'):
+                    if target is None:
+                        st.error('Choose an account to add.')
+                    else:
+                        _save_project_access(token, project, available[target], role)
+
+    st.caption('Super-admins have access through their workspace role.')

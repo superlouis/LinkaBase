@@ -6,7 +6,7 @@ from store import *
 from auth import *
 from notes import *
 from ui import styling,footer,brand,eyebrow,breadcrumb,item_label,ICON,THEMES
-from admin_views import render_admin,render_settings
+from admin_views import render_admin,render_project_access,render_settings
 from version import get_version
 from projects import create_project
 from project_views import render_project_settings
@@ -105,7 +105,7 @@ def new_project_dialog():
    except (ValueError,PermissionError,sqlite3.IntegrityError) as e:st.error(str(e))
 
 page=st.session_state.page
-if page not in {'Highlight','Tasks','Topics','Secrets','Wiki','Diagrams','Settings','Administration','Project settings','Transfers'}:
+if page not in {'Highlight','Tasks','Topics','Secrets','Wiki','Diagrams','Settings','Administration','Project members','Project settings','Transfers'}:
  st.session_state.page='Highlight';st.rerun()
 project_label=next((x['name'] for x in projects if x['id']==p),'Workspace')
 with st.container(horizontal=True,vertical_alignment='center',horizontal_alignment='distribute',key='workspace_header'):
@@ -114,7 +114,7 @@ with st.container(horizontal=True,vertical_alignment='center',horizontal_alignme
   breadcrumb(project_label,'Library',topic_label,page)
  elif p and page=='Topics' and st.session_state.get('selected_note') in library_ids:
   breadcrumb(project_label,'Library',next(n['title'] for n in library_notes if n['id']==st.session_state.selected_note))
- else:breadcrumb(project_label,{'Highlight':'Overview','Administration':'Members & access'}.get(page,page))
+ else:breadcrumb(project_label,{'Highlight':'Overview','Administration':'Workspace administration'}.get(page,page))
  with st.popover('Manage',icon=':material/tune:',key='manage_menu',on_change='rerun'):
   with st.container(key='manage_menu_content'):
    project_role=role_for(user,p)
@@ -123,10 +123,11 @@ with st.container(horizontal=True,vertical_alignment='center',horizontal_alignme
    st.caption(role_label)
    st.divider()
    entries=[('My preferences','Settings',':material/settings:')]
-   if p and project_role=='admin':entries.append(('Project settings','Project settings',':material/folder_managed:'))
+   if p and project_role=='admin':
+    entries.append(('Project members','Project members',':material/group:'))
+    entries.append(('Project settings','Project settings',':material/folder_managed:'))
    if user['site_admin']:entries.append(('Project transfers','Transfers',':material/import_export:'))
-   if user['site_admin'] or (p and project_role=='admin'):
-    entries.append(('Workspace administration' if user['site_admin'] else 'Project members','Administration',':material/group:'))
+   if user['site_admin']:entries.append(('Workspace administration','Administration',':material/admin_panel_settings:'))
    for label,destination,icon in entries:
     st.button(label,icon=icon,type='tertiary',width='stretch',key='manage_'+destination.replace(' ','_'),
               on_click=manage_navigate,args=(destination,))
@@ -144,8 +145,10 @@ if user['site_admin'] and st.session_state.get('new_project_requested'):
  new_project_dialog()
 if page=='Settings':render_settings(token,user);st.caption('Linkabase v'+get_version());st.stop()
 if page=='Administration':
- if not(user['site_admin'] or (p and role_for(user,p)=='admin')):st.error('Administrator access required.');st.stop()
- render_admin(token,user,p);st.stop()
+ render_admin(token);st.stop()
+if page=='Project members':
+ if not p or role_for(user,p)!='admin':st.error('Project administrator access required.');st.stop()
+ render_project_access(token,p,project_label);st.stop()
 if page=='Transfers':
  if not user['site_admin']:st.error('Super-admin access required.');st.stop()
  from transfer_view import render_transfers

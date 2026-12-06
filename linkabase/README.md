@@ -148,7 +148,7 @@ The full workspace backup includes the encrypted vaults. Keep a separate protect
 
 Super-admins can create projects, manage workspace accounts, and access all projects. The last active super-admin cannot be demoted. Users must be active and have access to a project to be assigned its tasks. Legacy typed assignees remain until replaced.
 
-To revoke access to one project, select the project, open **Manage → Project members** (or **Workspace administration** for super-admins), then select the user under **Project access** and choose **Remove project access**. The user keeps access to any other projects. To revoke workspace-wide sign-in, a super-admin can select the user under **Accounts** and choose **Disable account**, which also invalidates their active sessions.
+To revoke access to one project, select the project, open **Manage → Project members**, then choose **Remove from project** beside the member. The user keeps access to any other projects. To revoke workspace-wide sign-in, a super-admin can select the user under **Accounts** and choose **Disable account**, which also invalidates their active sessions.
 
 Passwords require at least 12 characters. Local sessions expire after 12 hours and may require a fresh sign-in after a browser reload. There is no email invitation or password-recovery service.
 

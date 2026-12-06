@@ -107,6 +107,11 @@ def styling(theme='Midnight'):
  .lb-secret-dev{{border-color:#469789}}
  .lb-secret-staging{{border-color:#a17b41}}
  .lb-secret-prod{{border-color:#ae677c}}
+ .lb-role-badge{{display:inline-block;padding:3px 9px;border-radius:20px;border:1px solid {c['line']};background:{c['panel']};color:{c['text']};font-size:12px;font-weight:600}}
+ .lb-role-write{{border-color:#469789}}
+ .lb-role-admin{{border-color:{c['accent']}}}
+ div[class*="st-key-member_row_"] [data-testid="stText"]{{font-weight:600;overflow-wrap:anywhere}}
+ div[class*="st-key-member_row_"] [data-testid="stCaptionContainer"]{{overflow-wrap:anywhere}}
  div[class*="st-key-secret_row_"]{{background:{c['card']};padding:6px 14px!important}}
  div[class*="st-key-secret_row_"] [data-testid="stText"]{{overflow-wrap:anywhere;white-space:pre-wrap}}
  .lb-summary{{padding:18px 21px;background:{c['card']};border:1px solid {c['line']};border-radius:8px}}

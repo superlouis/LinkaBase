@@ -26,13 +26,19 @@ member_ui.run()
 assert member_ui.sidebar.selectbox[0].value=='ONE'
 admin_ui=AppTest.from_file(app_file)
 admin_ui.session_state.token=bt
-admin_ui.session_state.page='Administration'
+admin_ui.session_state.page='Project members'
 admin_ui.run()
 assert not admin_ui.exception
-next(field for field in admin_ui.selectbox if field.label=='User').set_value(member).run()
-assert next(field for field in admin_ui.selectbox if field.label=='Access').value=='write'
-next(button for button in admin_ui.button if button.label=='Remove project access').click().run()
-assert not admin_ui.exception and any('Project access removed' in message.value for message in admin_ui.success)
+assert admin_ui.title[0].value=='Project members'
+role_field=next(field for field in admin_ui.selectbox if field.key==f'project-role:ONE:{member}:write')
+assert role_field.value=='write'
+assert any('Create and edit project content and tasks.' == caption.value for caption in admin_ui.caption)
+role_field.set_value('read').run()
+next(button for button in admin_ui.button if button.key==f'save-member:ONE:{member}').click().run()
+assert not admin_ui.exception and role_for(user_for(member_token),'ONE')=='read'
+assert next(field for field in admin_ui.selectbox if field.key==f'project-role:ONE:{member}:read').value=='read'
+next(button for button in admin_ui.button if button.key==f'remove-member:ONE:{member}').click().run()
+assert not admin_ui.exception and any('was removed from this project' in message.value for message in admin_ui.success)
 assert not rows('SELECT 1 FROM memberships WHERE user=? AND project=?',(member,'ONE'))
 try:require(member_token,'ONE');raise AssertionError('Removed member still has project access')
 except PermissionError:pass
@@ -40,7 +46,9 @@ assert require(member_token,'TWO')['id']==member
 member_ui.run()
 assert not member_ui.exception and member_ui.sidebar.selectbox[0].value=='TWO'
 assert member_ui.sidebar.selectbox[0].options==['Two']
-assert not any(button.label=='Remove project access' for button in admin_ui.button)
+assert not any(button.key==f'remove-member:ONE:{member}' for button in admin_ui.button)
+assert not any(text.value=='Member' for text in admin_ui.text)
+assert 'Member · member@example.com' in next(field for field in admin_ui.selectbox if field.label=='Account to add').options
 set_project_access(at,'ONE',member,'read')
 try:set_account_active(bt,member,False);raise AssertionError('Project admin disabled an account')
 except PermissionError:pass
@@ -49,7 +57,7 @@ assert user_for(member_token) is None
 admin_ui.run()
 assert not admin_ui.exception
 assert any('Account disabled' in caption.value for caption in admin_ui.caption)
-next(button for button in admin_ui.button if button.label=='Remove project access').click().run()
+next(button for button in admin_ui.button if button.key==f'remove-member:ONE:{member}').click().run()
 assert not rows('SELECT 1 FROM memberships WHERE user=? AND project=?',(member,'ONE'))
 set_account_active(at,member,True)
 assert user_for(member_token) is None

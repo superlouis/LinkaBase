@@ -34,7 +34,8 @@ def render_wiki(token,project,child,path,writable,theme):
     if st.session_state.pop(key+':saved',False):st.success('Saved just now.')
     @st.fragment(run_every='3s')
     def live():
-        require(token,project)
+        try:require(token,project)
+        except PermissionError:st.rerun()
         try:text=path.read_text()
         except FileNotFoundError:st.info('This document was moved or deleted. Refresh to update.');return
         with st.container(border=True,key='wikireader_'+child['id']):st.markdown(text)

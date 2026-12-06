@@ -27,7 +27,8 @@ def render_diagram(token,project,child,writable):
     else:
         @st.fragment(run_every='3s')
         def preview():
-            require(token,project)
+            try:require(token,project)
+            except PermissionError:st.rerun()
             current=rows('SELECT preview,version FROM diagrams WHERE id=? AND project=?',(child['ref'],project))
             if not current:st.info('This drawing is no longer available.');return
             if current[0]['preview']:

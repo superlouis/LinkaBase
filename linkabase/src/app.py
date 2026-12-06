@@ -45,10 +45,13 @@ def nav(label,page,icon,active=None):
  st.button(label,icon=icon,width='stretch',type='primary' if selected else 'secondary',on_click=go,args=(page,),key='nav_'+page.replace(' ','_'))
 with st.sidebar:
  brand();st.divider()
- if 'pending_project' in st.session_state:st.session_state['current-project']=st.session_state.pop('pending_project')
- p=st.selectbox('Project',[x['id'] for x in projects],format_func=lambda id:next(x['name'] for x in projects if x['id']==id),key='current-project') if projects else None
+ project_names={x['id']:x['name'] for x in projects}
+ pending=st.session_state.pop('pending_project',None)
+ if pending in project_names:st.session_state['current-project']=pending
+ if st.session_state.get('current-project') not in project_names:st.session_state.pop('current-project',None)
+ p=st.selectbox('Project',list(project_names),format_func=project_names.__getitem__,key='current-project') if projects else None
  if st.session_state.get('active_project')!=p:
-  for key in ['open_task','selected_note','selected_child','pending_note','pending_child','pending_library_topic','board-event','delete_request','delete_project','library_open','library_full','project_secret_dialog']:st.session_state.pop(key,None)
+  for key in ['open_task','selected_note','selected_child','pending_note','pending_child','pending_library_topic','board-event','delete_request','delete_project','library_open','library_full','project_secret_dialog','note_dialog','content_dialog']:st.session_state.pop(key,None)
   st.session_state.active_project=p
  if p:
   topic_context=st.session_state.page=='Topics' and bool(st.session_state.get('selected_note'))
@@ -147,7 +150,9 @@ if page=='Transfers':
  if not user['site_admin']:st.error('Super-admin access required.');st.stop()
  from transfer_view import render_transfers
  render_transfers(token);st.stop()
-if page=='Project settings' and p:render_project_settings(token,p);st.stop()
+if page=='Project settings' and p:
+ if role_for(user,p)!='admin':st.error('Project administrator access required.');st.stop()
+ render_project_settings(token,p);st.stop()
 if not p:
  if user['site_admin']:
   st.title('Create your first project');st.caption('Your workspace is empty. Add a project to start organizing topics, tasks, and documents.')

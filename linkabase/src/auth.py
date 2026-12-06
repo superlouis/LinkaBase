@@ -79,3 +79,52 @@ def require_super_admin(token,connection=None):
                                  (hashlib.sha256(token.encode()).hexdigest(),time.time())).fetchone()
     if not actor or not actor['site_admin']:raise PermissionError('Super-admin access required.')
     return actor
+
+
+def set_project_access(token, project, target, role):
+    """Set or remove an ordinary account's membership in one project."""
+    if role is not None and role not in LEVEL:
+        raise ValueError('Choose a valid project role.')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        require(token, project, 'admin')
+        if not c.execute('SELECT 1 FROM projects WHERE id=?', (project,)).fetchone():
+            raise ValueError('Project not found.')
+        account = c.execute('SELECT active,site_admin FROM users WHERE id=?', (target,)).fetchone()
+        if not account:
+            raise ValueError('Account not found.')
+        if account['site_admin']:
+            raise ValueError('Super-admins have access to every project through their workspace role.')
+        if role is None:
+            return bool(c.execute('DELETE FROM memberships WHERE user=? AND project=?', (target, project)).rowcount)
+        if not account['active']:
+            raise ValueError('Enable the account before granting access.')
+        c.execute('''INSERT INTO memberships (user,project,role) VALUES (?,?,?)
+                     ON CONFLICT(user,project) DO UPDATE SET role=excluded.role''', (target, project, role))
+    return True
+
+
+def _require_managed_account(token, target, connection):
+    require_super_admin(token, connection)
+    account = connection.execute('SELECT site_admin FROM users WHERE id=?', (target,)).fetchone()
+    if not account or account['site_admin']:
+        raise ValueError('Choose an account without the super-admin role.')
+
+
+def set_account_active(token, target, active):
+    """Change workspace sign-in access and invalidate existing sessions atomically."""
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        _require_managed_account(token, target, c)
+        c.execute('UPDATE users SET active=? WHERE id=?', (int(active), target))
+        c.execute('DELETE FROM sessions WHERE user=?', (target,))
+
+
+def reset_account_password(token, target, password):
+    require_super_admin(token)
+    hashed = password_hash(password)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        _require_managed_account(token, target, c)
+        c.execute('UPDATE users SET password=? WHERE id=?', (hashed, target))
+        c.execute('DELETE FROM sessions WHERE user=?', (target,))

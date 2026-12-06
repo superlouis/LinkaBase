@@ -61,6 +61,7 @@ def delete_project(token,project):
         for table in ['memberships','note_children','notes','tasks','diagrams','note_migrations']:c.execute('DELETE FROM '+table+' WHERE project=?',(project,))
         c.execute('DELETE FROM doc_versions WHERE substr(path,1,?)=?',(len(prefix),prefix))
         c.execute('DELETE FROM wiki_authorship WHERE substr(path,1,?)=?',(len(prefix),prefix))
+        c.execute('DELETE FROM project_secret_vaults WHERE project=?',(project,))
         c.execute('DELETE FROM projects WHERE id=?',(project,))
         try:
             for src in dict.fromkeys(paths):

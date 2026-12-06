@@ -55,23 +55,24 @@ def timeline_markup(notes, *, detail=False, colors=None):
     heading = f'<section class="panel topic-gantt"><header><h2>{title}</h2>'
     scheduled = []
     for note in notes:
-        if not note.get('target_date'):
+        planned_start = note.get('start_date')
+        target_date = note.get('target_date')
+        if not (planned_start or target_date):
             continue
-        target = date.fromisoformat(note['target_date'])
+        target = date.fromisoformat(target_date) if target_date else None
         try:
-            created = date.fromisoformat((note.get('created') or '')[:10])
+            start = date.fromisoformat(planned_start or (note.get('created') or '')[:10])
         except ValueError:
-            created = None
-        scheduled.append((created, target, note))
+            start = None
+        scheduled.append((start, target, note))
 
     if not scheduled:
-        message = ('No target completion date set.' if detail
-                   else 'Set a target completion date to show a topic on the timeline.')
+        message = ('No start or target completion date set.' if detail
+                   else 'Set a start or target completion date to show a topic on the timeline.')
         return heading + f'</header><p class="muted">{message}</p></section>'
 
-    first = min(min(created or target, target).toordinal() for created, target, _ in scheduled)
-    last = max(max(created or target, target).toordinal() for created, target, _ in scheduled)
-    left, right, ticks, bands, monthly = calendar_scale(first, last)
+    endpoints = [day.toordinal() for start, target, _ in scheduled for day in (start, target) if day]
+    left, right, ticks, bands, monthly = calendar_scale(min(endpoints), max(endpoints))
 
     def position(ordinal):
         return 100 * (ordinal - left) / (right - left)
@@ -91,40 +92,48 @@ def timeline_markup(notes, *, detail=False, colors=None):
     tick_labels = scale_cells(ticks, lambda day: f'{day:%b %Y}' if monthly else f'{day:%b} {day.day}')
     axis = f'<div class="gantt-bands">{band_labels}</div><div class="gantt-ticks">{tick_labels}</div>'
     grid = ''.join(f'<span class="gantt-gridline" style="left:{position(tick):.4f}%"></span>' for tick in ticks[1:])
-    legend = '<span><i class="gantt-key-target"></i>Target date</span>'
+    legend = ''
+    if any(target for _, target, _ in scheduled):
+        legend += '<span><i class="gantt-key-target"></i>Target date</span>'
+    if any(target is None for _, target, _ in scheduled):
+        legend += '<span><i class="gantt-key-start"></i>Start date</span>'
     legend += '<span class="gantt-today-key" hidden><i class="gantt-key-today"></i>Today · <time></time></span>'
 
     rows = []
-    for created, target, note in sorted(scheduled, key=lambda item: (item[0] or item[1], item[1], item[2]['title'].casefold())):
+    for start, target, note in sorted(scheduled, key=lambda item: (item[0] or item[1], item[1] or date.max, item[2]['title'].casefold())):
         color = colors[note['id']]
-        start = position((created or target).toordinal())
-        end = position(target.toordinal())
-        days = (target - created).days if created else None
+        marker_day = target or start
+        marker = position(marker_day.toordinal())
+        marker_class = 'gantt-target' if target else 'gantt-start'
+        days = (target - start).days if start and target else None
         duration = '—'
         bar = ''
         if days is not None:
             duration = f'{days} {"day" if days == 1 else "days"}' if days >= 0 else 'Target before start'
             if days > 0:
-                bar = f'<span class="gantt-bar" style="left:{start:.4f}%;width:{end - start:.4f}%"></span>'
+                left_edge = position(start.toordinal())
+                bar = f'<span class="gantt-bar" style="left:{left_edge:.4f}%;width:{marker - left_edge:.4f}%"></span>'
 
         name = escape(note['title']) if detail else action(note['title'], 'topic', note['id'])
-        created_cell = f'<time datetime="{created}">{created}</time>' if created else '—'
-        target_cell = f'<time datetime="{target}">{target}</time>'
-        compact_dates = (f'<span>Created {created_cell}</span>' if created else '') + f'<span>Target {target_cell}</span>'
+        start_cell = f'<time datetime="{start}">{start}</time>' if start else '—'
+        target_cell = f'<time datetime="{target}">{target}</time>' if target else '—'
+        compact_dates = f'<span>Start {start_cell}</span>' if start else ''
+        if target:
+            compact_dates += f'<span>Target {target_cell}</span>'
         rows.append(
             f'<tr style="--bar-color:{color}"><th scope="row"><div class="gantt-topic-name">'
             f'<span class="gantt-dot"></span>{name}</div>'
             f'<div class="gantt-compact-dates">{compact_dates}<span>{duration}</span></div></th>'
-            f'<td>{created_cell}</td><td>{target_cell}</td>'
+            f'<td>{start_cell}</td><td>{target_cell}</td>'
             f'<td>{duration}</td><td class="gantt-track" aria-hidden="true">{grid}{bar}'
-            f'<span class="gantt-target" style="left:{end:.4f}%"></span></td></tr>'
+            f'<span class="{marker_class}" style="left:{marker:.4f}%"></span></td></tr>'
         )
 
     return (heading + f'<div class="gantt-legend">{legend}</div></header>'
             '<div class="gantt-scroll" role="region" aria-label="Topic schedule" tabindex="0">'
             f'<table class="gantt-table" aria-label="Topic schedule" data-start-day="{left - EPOCH_DAY}" '
             f'data-end-day="{right - EPOCH_DAY}"><thead><tr>'
-            '<th scope="col">Topic</th><th scope="col">Created</th><th scope="col">Target</th>'
+            '<th scope="col">Topic</th><th scope="col">Start</th><th scope="col">Target</th>'
             f'<th scope="col">Duration</th><th scope="col" aria-label="Calendar">{axis}</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></section>')
 
@@ -147,6 +156,8 @@ def topic_markup(notes, content, *, colors=None):
                 action(note['title'], 'topic', note['id'], 'card-title') + '</div>')
         if summary:
             card += '<p class="topic-summary">' + escape(summary) + '</p>'
+        if note.get('start_date'):
+            card += '<p class="topic-summary">Start ' + escape(note['start_date']) + '</p>'
         if note.get('target_date'):
             card += '<p class="topic-summary">Target ' + escape(note['target_date']) + '</p>'
         card += '<div class="subitems">'

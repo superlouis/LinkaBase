@@ -6,7 +6,7 @@ from auth import require
 KINDS={'doc':'Wiki page','diagram':'Drawing'}
 def init_notes():
     with db() as c:
-        c.executescript('''CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,project TEXT NOT NULL,title TEXT NOT NULL,summary TEXT DEFAULT '',created TEXT,updated TEXT,target_date TEXT,status TEXT NOT NULL DEFAULT 'Backlog');
+        c.executescript('''CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,project TEXT NOT NULL,title TEXT NOT NULL,summary TEXT DEFAULT '',created TEXT,updated TEXT,target_date TEXT,status TEXT NOT NULL DEFAULT 'Backlog',start_date TEXT);
 CREATE TABLE IF NOT EXISTS note_children(id TEXT PRIMARY KEY,note TEXT NOT NULL,project TEXT NOT NULL,kind TEXT NOT NULL,ref TEXT NOT NULL,title TEXT NOT NULL,UNIQUE(project,kind,ref));
 CREATE TABLE IF NOT EXISTS task_targets(task TEXT PRIMARY KEY,target_type TEXT NOT NULL,target_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS note_migrations(project TEXT PRIMARY KEY);
@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS task_assignees(task TEXT PRIMARY KEY,user TEXT NOT NU
         columns = {column['name'] for column in c.execute('PRAGMA table_info(notes)')}
         if 'target_date' not in columns:
             c.execute('ALTER TABLE notes ADD COLUMN target_date TEXT')
+        if 'start_date' not in columns:
+            c.execute('ALTER TABLE notes ADD COLUMN start_date TEXT')
         if 'status' not in columns:
             c.execute("ALTER TABLE notes ADD COLUMN status TEXT NOT NULL DEFAULT 'Backlog'")
         # Preserve old content links as links to the content's current parent topic.
@@ -65,7 +67,7 @@ def children(token,project,note=None,kind=None):
     if note:sql+=' AND c.note=?';args.append(note)
     if kind:sql+=' AND c.kind=?';args.append(kind)
     return rows(sql+' ORDER BY c.kind,c.title',args)
-def validate_target_date(value):
+def _validate_topic_date(value, label):
     if value is None:
         return
     try:
@@ -73,7 +75,14 @@ def validate_target_date(value):
             return
     except (TypeError, ValueError):
         pass
-    raise ValueError('Use a valid target completion date in YYYY-MM-DD format.')
+    raise ValueError(f'Use a valid {label} in YYYY-MM-DD format.')
+
+
+def validate_topic_schedule(start_date, target_date):
+    _validate_topic_date(start_date, 'start date')
+    _validate_topic_date(target_date, 'target completion date')
+    if start_date and target_date and target_date < start_date:
+        raise ValueError('Target completion date must be on or after the start date.')
 
 
 def validate_topic_status(status):
@@ -81,31 +90,36 @@ def validate_topic_status(status):
         raise ValueError('Choose a valid topic status.')
 
 
-def create_note(token,project,title,summary='',*,target_date=None,status='Backlog'):
+def create_note(token,project,title,summary='',*,start_date=None,target_date=None,status='Backlog'):
     require(token,project,'write')
     if not title.strip():raise ValueError('Add a topic title.')
     id=uuid.uuid4().hex
-    validate_target_date(target_date)
+    validate_topic_schedule(start_date, target_date)
     validate_topic_status(status)
     with db() as c:
-        c.execute('INSERT INTO notes (id,project,title,summary,created,updated,target_date,status) VALUES (?,?,?,?,?,?,?,?)',
-                  (id,project,title.strip(),summary,now(),now(),target_date,status))
+        c.execute('INSERT INTO notes (id,project,title,summary,created,updated,start_date,target_date,status) VALUES (?,?,?,?,?,?,?,?,?)',
+                  (id,project,title.strip(),summary,now(),now(),start_date,target_date,status))
     return id
-def edit_note(token,project,id,title,summary,*,target_date=...,status=...):
+def edit_note(token,project,id,title,summary,*,start_date=...,target_date=...,status=...):
     require(token,project,'write')
     if not title.strip():raise ValueError('Add a topic title.')
     fields = 'title=?,summary=?,updated=?'
     values = (title.strip(), summary, now())
-    if target_date is not ...:
-        validate_target_date(target_date)
-        fields += ',target_date=?'
-        values += (target_date,)
+    for column, value in (('start_date', start_date), ('target_date', target_date)):
+        if value is not ...:
+            fields += f',{column}=?'
+            values += (value,)
     if status is not ...:
         validate_topic_status(status)
         fields += ',status=?'
         values += (status,)
     with db() as c:
-        if not c.execute('UPDATE notes SET '+fields+' WHERE id=? AND project=?',(*values,id,project)).rowcount:raise ValueError('Topic not found.')
+        c.execute('BEGIN IMMEDIATE')
+        current = c.execute('SELECT start_date,target_date FROM notes WHERE id=? AND project=?',(id,project)).fetchone()
+        if not current:raise ValueError('Topic not found.')
+        validate_topic_schedule(current['start_date'] if start_date is ... else start_date,
+                                current['target_date'] if target_date is ... else target_date)
+        c.execute('UPDATE notes SET '+fields+' WHERE id=? AND project=?',(*values,id,project))
 
 
 def add_child(token,project,note,kind,ref,title):

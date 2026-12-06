@@ -46,12 +46,13 @@ def start_locked():
    with socket.socket() as s:s.bind((host,value))
   except OSError as e:raise RuntimeError(f'Port {value} is occupied. Stop the existing service or change the ports in .env.') from e
  env=os.environ.copy();env.setdefault('WORKSPACE_DIR',str(BASE/'workspace'));env.setdefault('EDITOR_PUBLIC_URL',f'http://localhost:{editor}')
+ editor_env={name:value for name,value in env.items() if name!='LINKABASE_SECRETS_KEY'}
  commands={'drawing-studio':[sys.executable,'-m','uvicorn','editor_api:app','--app-dir',str(BASE/'service'),'--host',host,'--port',str(editor)],'linkabase':[sys.executable,'-m','streamlit','run',str(SOURCE/'app.py'),'--server.address='+host,'--server.port='+str(port),'--server.headless=true','--browser.gatherUsageStats=false']}
  launched={}
  try:
   for name,command in commands.items():
    with (RUNTIME/(name+'.log')).open('ab') as output:
-    proc=subprocess.Popen(command,cwd=BASE,env=env,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
+    proc=subprocess.Popen(command,cwd=BASE,env=editor_env if name=='drawing-studio' else env,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
    try:created=psutil.Process(proc.pid).create_time()
    except psutil.Error:
     proc.terminate()

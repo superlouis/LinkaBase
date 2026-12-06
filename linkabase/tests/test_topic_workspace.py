@@ -14,7 +14,7 @@ init();init_auth()
 execute("CREATE TABLE notes(id TEXT PRIMARY KEY,project TEXT NOT NULL,title TEXT NOT NULL,summary TEXT DEFAULT '',created TEXT,updated TEXT)")
 execute("INSERT INTO notes VALUES ('legacy','FIRST','Topic A','','2026-01-01','2026-01-01')")
 init_notes();init_notes()
-assert rows("SELECT target_date,status FROM notes WHERE id='legacy'")==[{'target_date':None,'status':'Backlog'}]
+assert rows("SELECT start_date,target_date,status FROM notes WHERE id='legacy'")==[{'start_date':None,'target_date':None,'status':'Backlog'}]
 owner=create_user('Owner','owner@example.com','password-12345',bootstrap=True)
 token=login('owner@example.com','password-12345')
 create_project(token,'First','FIRST');create_project(token,'Second','SECOND')
@@ -84,13 +84,14 @@ assert not schedule_ui.exception
 next(field for field in schedule_ui.text_input if field.label=='Topic title').set_value('Planned release')
 next(field for field in schedule_ui.selectbox if field.label=='Topic status').set_value('Ready')
 target=next(field for field in schedule_ui.date_input if field.label=='Target completion date (optional)')
-assert target.value is None
+start=next(field for field in schedule_ui.date_input if field.label=='Start date (optional)')
+assert start.value is None and target.value is None
+start.set_value(date(2030, 5, 15))
 target.set_value(date(2030, 6, 15))
 next(button for button in schedule_ui.button if button.label=='Save topic').click().run()
 assert not schedule_ui.exception
 planned=next(note for note in list_notes(token,'FIRST') if note['title']=='Planned release')
-assert planned['target_date']=='2030-06-15' and planned['status']=='Ready'
-execute('UPDATE notes SET created=? WHERE id=?',('2030-05-15',planned['id']))
+assert planned['start_date']=='2030-05-15' and planned['target_date']=='2030-06-15' and planned['status']=='Ready'
 colors=topic_colors(list_notes(token,'FIRST'))
 assert len(set(colors.values()))==len(colors)
 assert len(set(topic_colors([{'id':str(i)} for i in range(30)]).values()))==30
@@ -103,11 +104,13 @@ with patch('surface.render_surface',return_value=None) as surface:
  assert 'gantt-bar' in chart and 'gantt-gridline' in chart
  assert f'--bar-color:{colors[planned["id"]]}' in chart
  assert 'data-start-day=' in chart and 'class="gantt-today-key" hidden' in chart
- assert 'Topic A' not in chart and 'Topic A' in cards
-long_chart=timeline_markup([dict(planned,created='2026-01-01')])
+ assert 'Topic A' not in chart and 'Topic A' in cards and 'Start 2030-05-15' in cards
+long_chart=timeline_markup([dict(planned,start_date=None,created='2026-01-01')])
 assert 'Jan 2026' in long_chart and '2030' in long_chart
-same_day=timeline_markup([dict(planned,created=planned['target_date'])])
+same_day=timeline_markup([dict(planned,start_date=planned['target_date'])])
 assert '0 days' in same_day and 'gantt-target' in same_day and 'gantt-bar' not in same_day
+start_only=timeline_markup([dict(planned,target_date=None)])
+assert '2030-05-15' in start_only and 'gantt-start' in start_only and 'gantt-bar' not in start_only
 save_task(token,'FIRST','TASK',dict(title='Publish release',status='Ready',priority='Medium',
                                   owner='',due='',description=''),'note:'+planned['id'])
 with patch('surface.render_surface',side_effect=[{'kind':'topic','id':planned['id']},None]) as surface:
@@ -117,17 +120,23 @@ with patch('surface.render_surface',side_effect=[{'kind':'topic','id':planned['i
  assert 'Topic duration' in detail and 'Planned release' in detail and '31 days' in detail
  assert f'--bar-color:{colors[planned["id"]]}' in detail
  assert 'Topic A' not in detail and 'data-action' not in detail
-assert any('Ready · Target 2030-06-15' in caption.value for caption in schedule_ui.caption)
+assert any('Ready · Start 2030-05-15 · Target 2030-06-15' in caption.value for caption in schedule_ui.caption)
 assert any(button.label=='Publish release · Ready' for button in schedule_ui.button)
 next(button for button in schedule_ui.button if button.label=='Edit topic').click().run()
 target=next(field for field in schedule_ui.date_input if field.label=='Target completion date (optional)')
 assert target.value==date(2030, 6, 15)
+start=next(field for field in schedule_ui.date_input if field.label=='Start date (optional)')
+assert start.value==date(2030, 5, 15)
+start.set_value(date(2030, 7, 1))
+next(button for button in schedule_ui.button if button.label=='Save topic').click().run()
+assert any('on or after the start date' in error.value for error in schedule_ui.error)
+next(field for field in schedule_ui.checkbox if field.label=='Remove start date').check()
 next(field for field in schedule_ui.checkbox if field.label=='Remove target completion date').check()
 next(field for field in schedule_ui.selectbox if field.label=='Topic status').set_value('Done')
 with patch('surface.render_surface',return_value=None) as surface:
  next(button for button in schedule_ui.button if button.label=='Save topic').click().run()
- assert 'No target completion date set.' in surface.call_args.args[0]
+ assert 'No start or target completion date set.' in surface.call_args.args[0]
 assert not schedule_ui.exception
 updated=next(note for note in list_notes(token,'FIRST') if note['id']==planned['id'])
-assert updated['target_date'] is None and updated['status']=='Done'
+assert updated['start_date'] is None and updated['target_date'] is None and updated['status']=='Done'
 print('PASS: topic scope, embedded editor/preview, project isolation, and Gantt scheduling')

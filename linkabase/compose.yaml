@@ -9,6 +9,7 @@ services:
       WORKSPACE_DIR: /data
       EDITOR_PUBLIC_URL: ${EDITOR_PUBLIC_URL:-http://localhost:8090}
       STREAMLIT_BROWSER_SERVER_ADDRESS: ${STREAMLIT_BROWSER_SERVER_ADDRESS:-localhost}
+      LINKABASE_SECRETS_KEY: ${LINKABASE_SECRETS_KEY:-}
     volumes:
       - ${LINKABASE_DATA_DIR:-./workspace}:/data
   drawing-studio:

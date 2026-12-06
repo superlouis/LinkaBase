@@ -15,7 +15,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from auth import require_super_admin
-from notes import validate_target_date, validate_topic_status
+from notes import validate_topic_schedule, validate_topic_status
 from store import ROOT, STATUSES, db, digest, now, safe
 from version import get_version
 
@@ -180,7 +180,7 @@ def _validate(m,files):
             groups[field]=ids
         for row in m['topics']:
             for key in ['summary','created','updated']:_text(row[key],262144)
-            validate_target_date(row.get('target_date'))
+            validate_topic_schedule(row.get('start_date'), row.get('target_date'))
             validate_topic_status(row.get('status','Backlog'))
         doc_refs=set();expected={'manifest.json'}
         for doc in m['documents']:
@@ -256,8 +256,8 @@ def import_project(token,data,password,new_key,new_name=''):
             if any(dst.exists() or dst.is_symlink() for _,dst in destinations):raise ValueError('Import destination already exists.')
             c.execute('INSERT INTO projects VALUES (?,?,?)',(new_key,name,m['project']['description']))
             for row in m['topics']:
-                c.execute('INSERT INTO notes (id,project,title,summary,created,updated,target_date,status) VALUES (?,?,?,?,?,?,?,?)',
-                          (ids['topics'][row['id']],new_key,row['title'],row['summary'],row['created'],row['updated'],row.get('target_date'),row.get('status','Backlog')))
+                c.execute('INSERT INTO notes (id,project,title,summary,created,updated,start_date,target_date,status) VALUES (?,?,?,?,?,?,?,?,?)',
+                          (ids['topics'][row['id']],new_key,row['title'],row['summary'],row['created'],row['updated'],row.get('start_date'),row.get('target_date'),row.get('status','Backlog')))
             for row in m['diagrams']:
                 preview=files[row['preview_member']] if row['preview_member'] else None
                 c.execute('INSERT INTO diagrams VALUES (?,?,?,?,?,?)',(ids['diagrams'][row['id']],new_key,row['title'],row['scene'],preview,row['version']))

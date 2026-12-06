@@ -103,6 +103,12 @@ def styling(theme='Midnight'):
  .lb-row-title{{font-size:13px;font-weight:550;line-height:1.6;color:{c['text']}}}
  .lb-row-meta{{font-size:11px;color:{c['muted']};margin-top:4px;line-height:1.6}}
  .lb-badge{{display:inline-block;font-size:10px;border:1px solid {c['line']};padding:2px 7px;border-radius:4px;color:{c['muted']};margin-left:7px;white-space:nowrap}}
+ .lb-secret-tag{{display:inline-block;padding:3px 9px;border-radius:20px;border:1px solid {c['line']};font-size:12px;color:{c['text']};background:{c['panel']}}}
+ .lb-secret-dev{{border-color:#469789}}
+ .lb-secret-staging{{border-color:#a17b41}}
+ .lb-secret-prod{{border-color:#ae677c}}
+ div[class*="st-key-secret_row_"]{{background:{c['card']};padding:6px 14px!important}}
+ div[class*="st-key-secret_row_"] [data-testid="stText"]{{overflow-wrap:anywhere;white-space:pre-wrap}}
  .lb-summary{{padding:18px 21px;background:{c['card']};border:1px solid {c['line']};border-radius:8px}}
  .lb-summary strong{{font-size:14px;font-weight:600}}.lb-summary p{{font-size:12px;color:{c['muted']};margin:7px 0 0}}
  div[class*="st-key-focusrow_"],div[class*="st-key-libraryrow_"],div[class*="st-key-recentrow_"]{{border-bottom:1px solid {c['line']};padding:12px 2px}}
@@ -111,7 +117,7 @@ def styling(theme='Midnight'):
  div[class*="st-key-overview_"]{{background:{c['card']}}}
  div[class*="st-key-wikireader_"]{{background:{c['card']};padding:22px 28px;border-radius:7px}}
  div[class*="st-key-wikireader_"] h1{{font-size:1.7rem!important}}div[class*="st-key-wikireader_"] h2{{font-size:1.25rem!important;margin-top:20px}}div[class*="st-key-wikireader_"] p{{line-height:1.8}}
- [data-testid="stDialog"] [role="dialog"]{{background:{c['bg']};color:{c['text']};width:min(1040px,94vw);max-width:1040px;border:1px solid {c['line']};border-radius:12px}}
+ [data-testid="stDialog"] [role="dialog"]{{background:{c['bg']};color:{c['text']};border:1px solid {c['line']};border-radius:12px}}
  @media(max-width:768px){{[data-testid="stHeader"]{{height:2.5rem!important}}.st-key-workspace_header{{margin:0 -16px 6px;padding:7px 16px;width:calc(100% + 32px)!important}}.block-container{{padding:2.5rem 1rem 2rem}}h1{{font-size:1.55rem!important}}div[class*="st-key-wikireader_"]{{padding:16px}}}}
  @media(prefers-reduced-motion:reduce){{*,*::before,*::after{{transition:none!important;animation:none!important}}}}
  </style>""")

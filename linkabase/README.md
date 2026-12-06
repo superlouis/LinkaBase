@@ -84,7 +84,8 @@ Keep ports 8501/8090 private and protect the HTTPS service with a VPN or trusted
 
 - **Overview:** assigned tasks ordered by due date and priority, project progress, topics, and content shortcuts.
 - **Tasks:** drag-and-drop board and keyboard-friendly list, with priorities, project-scoped assignees, optional due dates, and an optional linked topic. Tasks cannot link to individual content items.
-- **Topics** shows a Gantt chart of topics with target dates. Each topic groups wiki pages, diagrams, and linked tasks.
+- **Topics** shows a Gantt chart of topics with start or target dates. Each topic groups wiki pages, diagrams, and linked tasks.
+- **Secrets** gives project admins an encrypted KeePass vault for dev, staging, and prod credentials.
 - **Wiki:** Markdown reading, visual/source editing, preview, conflict checks, and revision history.
 - **Diagrams:** local Excalidraw editing, scene downloads, and saved PNG previews.
 - **Settings:** profile, theme selection, passwords, project membership, and administration according to your role.
@@ -99,16 +100,43 @@ Sign-in and first-time setup use the linked-node mark and a local SVG/CSS animat
 
 ![Design system topic in the sample Atlas Launch project, showing its duration chart and linked content tabs](docs/screenshots/topic-duration.webp)
 
-1. Open **Topics → New topic** and enter a title. Set a **Target completion date** to schedule it, then choose **Save topic**.
+1. Open **Topics → New topic** and enter a title. Set an optional **Start date**, **Target completion date**, or both, then choose **Save topic**.
 2. Return to **All topics** to see the project's Gantt chart. Search by title to filter both the chart and the cards below it.
 3. Open a topic by clicking its name in the chart or its card. The topic page shows its own **Topic duration** chart above the **Content** and **Linked tasks** tabs.
-4. To change a date, open **Topic options → Edit topic**. Use **Remove target completion date** to clear a saved date.
+4. To change a date, open **Topic options → Edit topic**. Use **Remove start date** or **Remove target completion date** to clear a saved date.
 
-Each bar spans the topic's creation date through its target completion date. The **Duration** column shows the elapsed calendar days between those dates. Topic colors carry over to search results, cards, and the individual duration chart. A diamond marks the target. When your local date falls within the displayed range, a dashed line marks it and the **Today** legend shows the exact date. Calendar labels mark the start of each interval. In narrower windows the dates and duration appear beneath the topic name, leaving more room for the timeline. On a phone, you can also scroll the calendar horizontally.
+Each bar spans the planned start date through the target completion date. Topics with only a target date use their creation date as the start. Topics with only a start date show a dot on that date. The **Duration** column shows the elapsed calendar days when both ends of a bar are known. Topic colors carry over to search results, cards, and the individual duration chart. A diamond marks the target. When your local date falls within the displayed range, a dashed line marks it and the **Today** legend shows the exact date. Calendar labels mark the start of each interval. In narrower windows the dates and duration appear beneath the topic name, leaving more room for the timeline. On a phone, you can also scroll the calendar horizontally.
 
-Topics without a target date are available in the cards below the chart. **Topic status** is editable in the same dialog. Set due dates for individual tasks on the **Tasks** page, where the Kanban board tracks task status.
+Topics without either date are available in the cards below the chart. **Topic status** is editable in the same dialog. Set due dates for individual tasks on the **Tasks** page, where the Kanban board tracks task status.
 
-Use the sidebar to switch projects and navigate **Overview**, **Tasks**, **Topics**, **Wiki**, and **Diagrams**. Open **Manage** in the upper-right corner for preferences, project settings, transfers, administration, the quick guide, and sign-out. Super-admins can also create a project from this menu.
+Use the sidebar to switch projects and navigate **Overview**, **Tasks**, **Topics**, **Secrets** (admins), **Wiki**, and **Diagrams**. Open **Manage** in the upper-right corner for preferences, project settings, transfers, administration, the quick guide, and sign-out. Super-admins can also create a project from this menu.
+
+## Project secrets
+
+Project admins and workspace super-admins can use **Secrets → New secret** to store a named value with one environment tag (**dev**, **staging**, or **prod**) and a category (**Password**, **Credentials**, **API key**, **Note**, **URL**, or **Other**). Existing entries without a category appear as **Other**. Search by name or filter by environment and category.
+
+The single-line input is masked. Turn on **Multiline value** before entering text that contains line breaks. Multiline text is visible while you type or paste it. Choose **Open → Reveal value** to view or copy a stored value, **Edit** to change its metadata or replace the value, and **Delete** to remove it from the active vault.
+
+### Enable vaults
+
+Set `LINKABASE_SECRETS_KEY` to 32 cryptographically random bytes encoded as 64 hexadecimal characters. Supply it to the app through its environment or a private `.env` in the application folder. From that folder, this example writes the key directly to `.env` without echoing it in the terminal.
+
+```bash
+umask 077
+touch .env
+chmod 600 .env
+if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?LINKABASE_SECRETS_KEY[[:space:]]*=' .env; then
+  python3 -c 'import secrets; print("\nLINKABASE_SECRETS_KEY=" + secrets.token_hex(32))' >> .env
+fi
+```
+
+Restart the uv services or recreate the Compose workspace container after setting the key. Use HTTPS when accessing a remote workspace. An authorized reveal sends the clear value to the browser, so use a trusted browser and device.
+
+### Storage and backup
+
+Each project has its own KeePass KDBX vault, encrypted by PyKeePass before it is written to SQLite. The vault contains both metadata and values. Linkabase derives a separate vault password for each project from the server key.
+
+The full workspace backup includes the encrypted vaults. Keep a separate protected backup of the server key. Changing or losing that key prevents Linkabase from opening existing vaults. Project transfers exclude vaults. Deleting a project removes its active vault, and credentials in older workspace backups remain recoverable with the matching key.
 
 ## Permissions
 
@@ -185,6 +213,7 @@ uv run python tests/test_projects.py
 uv run python tests/test_task_topics.py
 uv run python tests/test_topic_workspace.py
 uv run python tests/test_project_archive.py
+uv run python tests/test_project_secrets.py
 uv run python tests/test_auth_screen.py
 uv run python tests/test_storage_removal.py
 uv run python tests/test_security.py
@@ -212,7 +241,7 @@ Choose **Manage → Quick guide** in the upper-right corner. The `streamlit_tour
 
 The format is a compressed ZIP payload encrypted as a whole using AES-256-GCM with a random salt/nonce and scrypt password derivation (`N=65536, r=8, p=1`). This protects the contents and inner filenames and detects tampering. Open it through Linkabase Import rather than a generic ZIP utility. The outer download filename contains the project key/date. Prepared downloads contain encrypted bytes only, and expire from the transfer page after ten minutes.
 
-Each archive includes the project's active topics with their target completion dates and statuses, wiki pages (including loose Markdown), wiki revision history and author/editor names, diagrams with embedded image data and previews, tasks, and task-topic links. IDs are remapped on import. Task owner names remain historical labels; assign local users explicitly after import. Accounts, password hashes, sessions, project permissions, deleted/trash content, and retired uploads are excluded. Imports validate format, references, paths and size before committing, stage files privately, and roll back on failure.
+Each archive includes the project's active topics with their start dates, target completion dates, and statuses, wiki pages (including loose Markdown), wiki revision history and author/editor names, diagrams with embedded image data and previews, tasks, and task-topic links. IDs are remapped on import. Task owner names remain historical labels; assign local users explicitly after import. Accounts, password hashes, sessions, project permissions, deleted/trash content, and retired uploads are excluded. Imports validate format, references, paths and size before committing, stage files privately, and roll back on failure.
 
 Limits: **64 MiB encrypted**, **256 MiB expanded**, and **10,000 archive entries**. The password protects a downloaded file; it is not a substitute for HTTPS or the application's access controls. For whole-workspace disaster recovery (including accounts and deleted records), stop both services and back up the complete workspace directory separately. Per-project transfers are intentionally for portable content, not full-account/server recovery.
 

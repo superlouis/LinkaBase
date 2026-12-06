@@ -1,6 +1,6 @@
 [project]
 name = "linkabase"
-version = "0.0.3"
+version = "0.0.4"
 description = "Connected notes, tasks, and project knowledge"
 requires-python = ">=3.11,<3.14"
 dependencies = [
@@ -35,6 +35,7 @@ dependencies = [
   "pydantic==2.14.1",
   "pydantic-core==2.50.1",
   "pydeck==0.9.3",
+  "pykeepass>=4.2.0",
   "python-dateutil==3.0.0",
   "python-dotenv==1.2.4",
   "python-multipart==0.0.32",

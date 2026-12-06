@@ -16,7 +16,7 @@ token=login('alice@example.com','password-12345')
 member=create_user('Bob','bob@example.com','password-12345');member_token=login('bob@example.com','password-12345')
 create_project(token,'Original','ORIG','Private project');create_project(token,'Other','OTHER','Do not export')
 execute('INSERT INTO memberships VALUES (?,?,?)',(member,'ORIG','admin'))
-topic=create_note(token,'ORIG','Research',target_date='2027-02-01',status='Review')
+topic=create_note(token,'ORIG','Research',start_date='2027-01-20',target_date='2027-02-01',status='Review')
 save_doc('ORIG/Guide.md','# Original',digest(''),actor='Alice')
 save_doc('ORIG/Guide.md','# Edited by Bob',digest('# Original'),actor='Bob')
 add_child(token,'ORIG',topic,'doc','ORIG/Guide.md','Guide')
@@ -47,8 +47,8 @@ except ValueError:pass
 import_project(token,blob,password,'COPY','Restored copy')
 assert (ROOT/'docs/COPY/Guide.md').read_text()=='# Edited by Bob'
 assert (ROOT/'docs/COPY/Loose.md').read_text()=='# Loose page'
-restored_topic=rows('SELECT id,target_date,status FROM notes WHERE project=?',('COPY',))[0]
-assert restored_topic['target_date']=='2027-02-01' and restored_topic['status']=='Review'
+restored_topic=rows('SELECT id,start_date,target_date,status FROM notes WHERE project=?',('COPY',))[0]
+assert restored_topic['start_date']=='2027-01-20' and restored_topic['target_date']=='2027-02-01' and restored_topic['status']=='Review'
 new_topic=restored_topic['id']
 assert new_topic!=topic
 new_task=rows('SELECT * FROM tasks WHERE project=?',('COPY',))[0]

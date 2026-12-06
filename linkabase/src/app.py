@@ -23,6 +23,7 @@ projects=[x for x in rows('SELECT * FROM projects ORDER BY id') if role_for(user
 st.session_state.setdefault('page','Highlight')
 def go(page,note=None,child=None):
  st.session_state.pop('library_open',None);st.session_state.pop('library_full',None)
+ st.session_state.pop('project_secret_dialog',None)
  st.session_state.page=page
  if page=='Topics' and note is None:
   st.session_state.pending_library_topic=''
@@ -47,7 +48,7 @@ with st.sidebar:
  if 'pending_project' in st.session_state:st.session_state['current-project']=st.session_state.pop('pending_project')
  p=st.selectbox('Project',[x['id'] for x in projects],format_func=lambda id:next(x['name'] for x in projects if x['id']==id),key='current-project') if projects else None
  if st.session_state.get('active_project')!=p:
-  for key in ['open_task','selected_note','selected_child','pending_note','pending_child','pending_library_topic','board-event','delete_request','delete_project','library_open','library_full']:st.session_state.pop(key,None)
+  for key in ['open_task','selected_note','selected_child','pending_note','pending_child','pending_library_topic','board-event','delete_request','delete_project','library_open','library_full','project_secret_dialog']:st.session_state.pop(key,None)
   st.session_state.active_project=p
  if p:
   topic_context=st.session_state.page=='Topics' and bool(st.session_state.get('selected_note'))
@@ -57,6 +58,7 @@ with st.sidebar:
    active_content=rows('SELECT kind FROM note_children WHERE note=? AND project=? ORDER BY (id=?) DESC,kind,title LIMIT 1',(st.session_state.selected_note,p,selected_id))
    if active_content:active_kind=active_content[0]['kind']
   eyebrow('Project space');nav('Overview','Highlight',':material/space_dashboard:');nav('Tasks','Tasks',':material/task_alt:');nav('Topics','Topics',':material/layers:',active=st.session_state.page=='Topics' and not topic_context)
+  if role_for(user,p)=='admin':nav('Secrets','Secrets',':material/lock:')
   require(token,p);sync_project(p)
   library_notes=list_notes(token,p);library_ids={n['id'] for n in library_notes}
   topic_key='library-topic:'+p
@@ -100,7 +102,7 @@ def new_project_dialog():
    except (ValueError,PermissionError,sqlite3.IntegrityError) as e:st.error(str(e))
 
 page=st.session_state.page
-if page not in {'Highlight','Tasks','Topics','Wiki','Diagrams','Settings','Administration','Project settings','Transfers'}:
+if page not in {'Highlight','Tasks','Topics','Secrets','Wiki','Diagrams','Settings','Administration','Project settings','Transfers'}:
  st.session_state.page='Highlight';st.rerun()
 project_label=next((x['name'] for x in projects if x['id']==p),'Workspace')
 with st.container(horizontal=True,vertical_alignment='center',horizontal_alignment='distribute',key='workspace_header'):
@@ -157,6 +159,9 @@ if not p:
  else:st.info('No projects assigned. Ask your administrator for access.')
  st.stop()
 require(token,p)
+if page=='Secrets':
+ from secrets_view import render_secrets
+ render_secrets(token,p);st.stop()
 if 'pending_note' in st.session_state:st.session_state['note-picker:'+p]=st.session_state.pop('pending_note')
 if 'pending_child' in st.session_state and st.session_state.get('selected_note'):st.session_state['child-picker:'+st.session_state.selected_note]=st.session_state.pop('pending_child')
 writable=LEVEL[role_for(user,p)]>=2
@@ -236,16 +241,22 @@ def note_dialog(id=None):
  with st.form('note-details'):
   title=st.text_input('Topic title',n['title'] if n else '')
   status=st.selectbox('Topic status',STATUSES,index=STATUSES.index(n['status']) if n else 0)
+  initial_start=date.fromisoformat(n['start_date']) if n and n['start_date'] else None
   initial_target=date.fromisoformat(n['target_date']) if n and n['target_date'] else None
-  target=st.date_input('Target completion date (optional)',value=initial_target,format='YYYY-MM-DD',
-                       min_value=date.min,max_value=date.max)
-  remove_target=st.checkbox('Remove target completion date') if initial_target else False
+  start_column,target_column=st.columns(2)
+  start=start_column.date_input('Start date (optional)',value=initial_start,format='YYYY-MM-DD',
+                                min_value=date.min,max_value=date.max)
+  target=target_column.date_input('Target completion date (optional)',value=initial_target,format='YYYY-MM-DD',
+                                  min_value=date.min,max_value=date.max)
+  remove_start=start_column.checkbox('Remove start date') if initial_start else False
+  remove_target=target_column.checkbox('Remove target completion date') if initial_target else False
   if st.form_submit_button('Save topic',type='primary'):
    try:
     guard()
-    target_date=target.isoformat() if target and not remove_target else None
-    if n:edit_note(token,p,n['id'],title,n['summary'],target_date=target_date,status=status);new=n['id']
-    else:new=create_note(token,p,title,target_date=target_date,status=status)
+    schedule=dict(start_date=start.isoformat() if start and not remove_start else None,
+                  target_date=target.isoformat() if target and not remove_target else None)
+    if n:edit_note(token,p,n['id'],title,n['summary'],status=status,**schedule);new=n['id']
+    else:new=create_note(token,p,title,status=status,**schedule)
     close_note();go('Topics',note=new);st.rerun()
    except ValueError as e:st.error(str(e))
 
@@ -359,8 +370,9 @@ elif page=='Topics':
      item=next((c for c in allchildren if c['id']==event.get('id')),None)
      if item:go('Topics',note=item['note'],child=item['id']);st.rerun()
  else:
+  start_caption=f" · Start {selected_topic['start_date']}" if selected_topic['start_date'] else ''
   target_caption=f" · Target {selected_topic['target_date']}" if selected_topic['target_date'] else ''
-  st.caption(f"{selected_topic['status']}{target_caption} · {selected_topic['child_count']} connected items")
+  st.caption(f"{selected_topic['status']}{start_caption}{target_caption} · {selected_topic['child_count']} connected items")
   with st.container(horizontal=True,vertical_alignment='center',key='topic_actions'):
    if st.button('All topics',icon=':material/arrow_back:',type='tertiary'):
     go('Topics');st.rerun()

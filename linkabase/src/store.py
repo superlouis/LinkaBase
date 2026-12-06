@@ -13,6 +13,7 @@ def init():
     for p in ['docs','diagrams','history']: (ROOT/p).mkdir(parents=True,exist_ok=True)
     with db() as c:
         c.executescript('''CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT,description TEXT);
+CREATE TABLE IF NOT EXISTS project_secret_vaults(project TEXT PRIMARY KEY,vault_id TEXT NOT NULL UNIQUE,encrypted BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,project TEXT,title TEXT,status TEXT,priority TEXT,owner TEXT,due TEXT,description TEXT,doc TEXT,diagram TEXT);
 CREATE TABLE IF NOT EXISTS diagrams(id TEXT PRIMARY KEY,project TEXT,title TEXT,scene TEXT,preview BLOB,version INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS doc_versions(path TEXT PRIMARY KEY,version TEXT);
